@@ -132,6 +132,9 @@
     "questionItem": "auto",
     "questionPool": ["flower", "leaf", "tanooki", "frog", "hammer_suit", "stopwatch"],
     "mushroomUpgrade": "flower",
+    "itemsByGame": true,
+    "smb3OnlyItems": ["leaf", "tanooki", "frog", "hammer_suit"],
+    "smb1Fallback": "flower",
     "slots": {
       "rate": 0.5,
       "firstMushroom": true,

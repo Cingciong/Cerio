@@ -12,7 +12,7 @@ import { hitBlockAbove, stepBlocks } from "./blocks.ts";
 import { stepPipe, tryEnterPipe } from "./pipes.ts";
 import { updateRedCoins } from "./redcoins.ts";
 import { collectCoins } from "./coins.ts";
-import { plannedItem, SUIT_ITEMS } from "./slots.ts";
+import { itemFitsGame, itemForGame, plannedItem, SUIT_ITEMS } from "./slots.ts";
 import { SCORE } from "../config/config.ts";
 import { addScore } from "./state.ts";
 
@@ -24,10 +24,16 @@ function touching(map: TileMap, body: Body, test: (map: TileMap, tx: number, ty:
   return false;
 }
 
-export function questionItem(state: GameState): ItemType {
+/** Item of a `?` block with no planned content. `tx` (the block's tile column) lets it follow the style of the segment. */
+export function questionItem(state: GameState, tx?: number): ItemType {
   if (state.player.form === 'small') return 'mushroom';
-  if (RULES.questionItem !== 'auto') return RULES.questionItem as ItemType;
-  return state.rng.pick(RULES.questionPool as ItemType[]);
+  if (RULES.questionItem !== 'auto') {
+    const fixed = RULES.questionItem as ItemType;
+    return (tx === undefined ? fixed : itemForGame(state, fixed, tx)) as ItemType;
+  }
+  const all = RULES.questionPool as ItemType[];
+  const pool = tx === undefined ? all : all.filter((item) => itemFitsGame(state, item, tx));
+  return state.rng.pick(pool.length ? pool : [RULES.smb1Fallback as ItemType]);
 }
 
 export type EnemyButtons = Record<number, Buttons>;
@@ -185,7 +191,7 @@ export function step(state: GameState, buttons: Buttons, enemyButtons: EnemyButt
 
       const kind: SlotItem = tileId === Tile.brick_star
         ? 'star'
-        : plannedItem(state, txBump, tyAbove) ?? questionItem(state);
+        : plannedItem(state, txBump, tyAbove) ?? questionItem(state, txBump);
       if (kind === 'coin')
         {
           state.coins++;
