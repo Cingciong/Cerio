@@ -19,11 +19,9 @@ export interface Debris {
 }
 
 /** The player hit a solid tile from below. */
-export interface GameEvent {
-  type: "blockBump" | "blockBreak" | "coinPop";
-  tx: number;
-  ty: number;
-}
+export type GameEvent =
+  | { type: "blockBump" | "blockBreak" | "coinPop"; tx: number; ty: number }
+  | { type: "jump" | "death" | "levelComplete" | "enemyDefeat" | "powerup" | "coinCollect" };
 
 type HitBehaviour =(state: GameState, tx: number, ty: number) => void;
 

@@ -33,6 +33,7 @@ export function collectCoins(state: GameState): void{
                 map.tiles[i] = Tile.air;
                 state.coins++;
                 addScore(state, SCORE.coin);
+                state.events.push({ type: "coinCollect" });
             }
         }
     }
