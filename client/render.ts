@@ -88,6 +88,7 @@ const overworldSpriteSheet = loadSpriteSheet("./sprites/Mario1/Tilesets/OverWorl
 const bridgeSpriteSheet = loadSpriteSheet("./sprites/Mario1/Tilesets/Bridge.png");
 const bowserBridgeSpriteSheet = loadSpriteSheet("./sprites/Mario1/Tilesets/BowserBridge.png");
 const noteBlockSprite = loadSpriteSheet("./sprites/Mario1/Tilesets/Note.png");
+const vineSprite = loadSpriteSheet("./sprites/Mario1/Tilesets/Vine_SMB3.png");
 const axeSpriteSheet = loadSpriteSheet("./sprites/Mario1/Misc/Axe.png");
 const buzzySpriteSheet = loadSpriteSheet("./sprites/Mario1/Characters/Buzzy Beetle1.png");
 const wingsSpriteSheet = loadSpriteSheet("./sprites/Mario1/Characters/wings.png");
@@ -551,6 +552,16 @@ function drawTile(
   }
   if (tileId === Tile.note && isSpriteReady(noteBlockSprite)) {
     ctx.drawImage(noteBlockSprite, 0, 0, noteBlockSprite.naturalWidth, noteBlockSprite.naturalHeight, x, y, TILE, TILE);
+    tintCaveTile(ctx, x, y, tint);
+    return;
+  }
+
+  if (tileId === Tile.brick_vine && isSpriteReady(vineSprite)) {
+    const brickFrame = TILE_SPRITES[Tile.brick_vine];
+    if (brickFrame && isSpriteReady(overworldSpriteSheet)) {
+      drawSpriteSheetFrame(ctx, overworldSpriteSheet, brickFrame, x, y, TILE, TILE, tint);
+    }
+    ctx.drawImage(vineSprite, 0, 0, vineSprite.naturalWidth, vineSprite.naturalHeight, x, y, TILE, TILE);
     tintCaveTile(ctx, x, y, tint);
     return;
   }
