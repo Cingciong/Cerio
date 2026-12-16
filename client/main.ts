@@ -193,7 +193,6 @@ function loop(now: number): void {
       playSounds(state.events);
       stepEffects(state.events, state.area);
     }
-    sendFrame(toFrame(state));
 
     if (connected() && state.frame % FRAMES_PER_DECISION === 0) {
         sendFrame(toFrame(state));
