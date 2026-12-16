@@ -15,6 +15,7 @@ from evo.pool import WorkerPool
 
 
 def evaluate_model(weights_path="ppo_model_p1_best.pth", num_levels=20, action_repeat=2):
+    """Evaluate a trained PPO player model deterministically on unseen levels and save a progress heatmap."""
     agent = PlayerRLModel(num_actions=len(ACTION_MAP))
     agent.policy.load_state_dict(torch.load(weights_path, map_location="cpu"))
     agent.policy.eval()
@@ -57,7 +58,7 @@ def evaluate_model(weights_path="ppo_model_p1_best.pth", num_levels=20, action_r
 
     winrate = (wins / num_levels) * 100
     print(f"\nWinrate: {winrate:.1f}% ({wins}/{num_levels})")
-    print(f"Średni postęp: {np.mean(progresses):.1f}%")
+    print(f"Average progress: {np.mean(progresses):.1f}%")
 
     if winrate >= 70:
         print("Reached expected values")
@@ -74,7 +75,7 @@ def evaluate_model(weights_path="ppo_model_p1_best.pth", num_levels=20, action_r
     ax.set_xticklabels(seeds, rotation=90)
     ax.set_yticks([0])
     ax.set_yticklabels(["RL"])
-    ax.set_title("Postęp na każdej mapie (ziarno poziomu)", loc="left")
+    ax.set_title("Progress on each map (level seed)", loc="left")
 
     for j in range(num_levels):
         val = progresses[j]
@@ -82,7 +83,7 @@ def evaluate_model(weights_path="ppo_model_p1_best.pth", num_levels=20, action_r
         ax.text(j, 0, str(val), ha="center", va="center", color=color, fontsize=10)
 
     cbar = fig.colorbar(cax, ax=ax, fraction=0.02, pad=0.02)
-    cbar.set_label("postęp %")
+    cbar.set_label("progress %")
     plt.tight_layout()
     plt.savefig("progress_heatmap.png", dpi=150)
 

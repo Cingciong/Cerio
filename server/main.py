@@ -14,8 +14,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
 from frame import GameFrame, ServerReply
 from game_config import Buttons
-from rl import PlayerRLModel
-from rl_enemy_train import EnemyServerTrainer
+from rl import PlayerRLModel, RLTrainer
 
 app = FastAPI()
 
@@ -32,13 +31,17 @@ ACTION_MAP = [
 ]
 
 ENTITY_IDS: dict[str, int] = {}
+
+
 def get_entity_id(name: str) -> int:
+    """Map an entity type name to a consistent integer embedding index (1..31)."""
     if name not in ENTITY_IDS:
         ENTITY_IDS[name] = len(ENTITY_IDS) + 1
     return min(ENTITY_IDS[name], 31)
 
 
 def frame_to_obs_dict(frame: GameFrame) -> dict[str, torch.Tensor]:
+    """Convert an incoming GameFrame into batched tensor observations for PlayerRLModel."""
     W, H, BEHIND, MAX_ENEMIES = 32, 15, 8, 16
     TILE_PX = 16.0
 
@@ -120,19 +123,17 @@ print(f"Loaded PPO player model from {PLAYER_WEIGHTS_PATH}", flush=True)
 
 @app.get("/health")
 def health() -> dict:
+    """Return server health status."""
     return {"ok": True}
 
 
 @app.websocket("/ws")
 async def ws(socket: WebSocket) -> None:
+    """Handle real-time WebSocket game loop, computing player and enemy actions per frame."""
     await socket.accept()
     print("client connected", flush=True)
 
-    enemy_trainer = (
-        EnemyServerTrainer(num_actions=5, weights_path="enemy_q_weights.pth", load_if_exists=True)
-        if ENEMY_RL_ENABLED
-        else None
-    )
+    rl_trainer = RLTrainer(online_train_enemies=True) if ENEMY_RL_ENABLED else None
     last_decision_bucket = -1
     cached_player_btn = 0
     cached_action_idx = 0
@@ -161,10 +162,13 @@ async def ws(socket: WebSocket) -> None:
             else:
                 last_decision_bucket = -1
 
-            enemy_buttons = enemy_trainer.step(frame) if enemy_trainer else {}
+            enemy_buttons = rl_trainer.decide(frame).enemies if rl_trainer else {}
             reply = ServerReply(frame=frame.frame, player=player_btn, enemies=enemy_buttons)
             await socket.send_json(reply.to_dict())
     except WebSocketDisconnect:
-        if enemy_trainer:
-            enemy_trainer.save()
+        if rl_trainer and rl_trainer.enemy_model.weights_path:
+            torch.save(
+                rl_trainer.enemy_model.q_network.state_dict(),
+                rl_trainer.enemy_model.weights_path,
+            )
         print("client disconnected", flush=True)

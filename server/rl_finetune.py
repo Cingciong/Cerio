@@ -23,10 +23,14 @@ ACTION_MAP = [
     Buttons.press("left", "run", "jump"),
 ]
 
+
 def actions_to_buttons_batch(action_indices: np.ndarray) -> np.ndarray:
+    """Convert a batch of discrete action indices to uint8 controller button bitmasks."""
     return np.array([ACTION_MAP[idx] for idx in action_indices], dtype=np.uint8)
 
+
 def extract_batch_state(rec):
+    """Convert a structured worker observation record into a dictionary of PyTorch tensors."""
     t = lambda a, dt=torch.float32: torch.as_tensor(a, dtype=dt)
     return {
         'tiles': t(rec["tiles"], torch.long),
@@ -36,13 +40,16 @@ def extract_batch_state(rec):
         'sc': t(rec["sc"])
     }
 
+
 def set_backbone_frozen(policy, frozen: bool):
-    """Zamraża embeddingi i warstwy konwolucyjne — uczą się tylko warstwy decyzyjne."""
+    """Freeze or unfreeze embeddings and convolutional layers so only decision layers train."""
     for name, param in policy.named_parameters():
         if any(prefix in name for prefix in ["tile_emb", "ent_emb", "conv1", "conv2"]):
             param.requires_grad = not frozen
 
+
 def evaluate_deterministic(agent, eval_pool, val_seeds, length=120, action_repeat=2):
+    """Evaluate the agent deterministically across validation seeds and return win rate, stall rate, and mean progress."""
     agent.policy.eval()
     wins = 0
     stalls = 0
@@ -71,7 +78,9 @@ def evaluate_deterministic(agent, eval_pool, val_seeds, length=120, action_repea
     n = len(val_seeds)
     return (wins / n) * 100.0, (stalls / n) * 100.0, float(np.mean(progs))
 
+
 def finetune():
+    """Fine-tune the PPO player agent on length-120 levels with a deterministic/stochastic worker mix and stall penalties."""
     NUM_ENVS = 8
     TOTAL_UPDATES = 3000
     ROLLOUT_STEPS = 256
@@ -87,12 +96,12 @@ def finetune():
 
     if Path(BASE_WEIGHTS).exists():
         shutil.copy2(BASE_WEIGHTS, BACKUP_WEIGHTS)
-        print(f"Zapisano kopię zapasową nowych wag bazowych: {BACKUP_WEIGHTS}")
+        print(f"Saved backup of base weights: {BACKUP_WEIGHTS}")
     elif Path(BACKUP_WEIGHTS).exists():
         shutil.copy2(BACKUP_WEIGHTS, BASE_WEIGHTS)
-        print(f"Załadowano wagi bazowe z: {BACKUP_WEIGHTS}")
+        print(f"Loaded base weights from: {BACKUP_WEIGHTS}")
     else:
-        raise FileNotFoundError(f"Brak pliku {BASE_WEIGHTS}!")
+        raise FileNotFoundError(f"Missing file {BASE_WEIGHTS}!")
 
     torch.set_num_threads(4)
 
@@ -301,8 +310,8 @@ def finetune():
     if Path(BEST_WEIGHTS).exists():
         shutil.copy2(BEST_WEIGHTS, BASE_WEIGHTS)
         print(
-            f"\nZakończono! Zapisano najlepszy model dla Len=120 "
-            f"(Val WR: {best_wr:.1f}%, Stall: {best_st:.1f}%, Prog: {best_prog:.1f}%) do {BASE_WEIGHTS}."
+            f"\nFinished! Saved best model for Len=120 "
+            f"(Val WR: {best_wr:.1f}%, Stall: {best_st:.1f}%, Prog: {best_prog:.1f}%) to {BASE_WEIGHTS}."
         )
     pool.close()
     eval_pool.close()

@@ -22,10 +22,14 @@ ACTION_MAP = [
     Buttons.press("left", "run", "jump"),
 ]
 
+
 def actions_to_buttons_batch(action_indices: np.ndarray) -> np.ndarray:
+    """Convert a batch of discrete action indices to uint8 controller button bitmasks."""
     return np.array([ACTION_MAP[idx] for idx in action_indices], dtype=np.uint8)
 
+
 def extract_batch_state(rec):
+    """Convert a structured worker observation record into a dictionary of PyTorch tensors."""
     t = lambda a, dt=torch.float32: torch.as_tensor(a, dtype=dt)
     return {
         'tiles': t(rec["tiles"], torch.long),
@@ -35,7 +39,9 @@ def extract_batch_state(rec):
         'sc': t(rec["sc"])
     }
 
+
 def train():
+    """Train the PPO player agent across parallel WorkerPool environments on length-120 levels."""
     NUM_ENVS = 8
     TOTAL_UPDATES = 10000
     ROLLOUT_STEPS = 256
@@ -187,7 +193,7 @@ def train():
             max_d = np.max(recent_dists[-100:])
             wr = np.mean(recent_wins[-100:]) * 100.0
             print(
-                f"Update {update:5d} | Epizody: {episode_count:5d} | Loss: {loss:6.3f} | "
+                f"Update {update:5d} | Episodes: {episode_count:5d} | Loss: {loss:6.3f} | "
                 f"WR: {wr:5.1f}% | Avg Reward: {avg_r:6.2f} | Avg Dist: {avg_d:5.1f} | Max Dist: {max_d:5.1f}"
             )
 
@@ -195,7 +201,7 @@ def train():
             torch.save(agent.policy.state_dict(), agent.weights_path)
 
     torch.save(agent.policy.state_dict(), agent.weights_path)
-    print(f"Zapisano model do {agent.weights_path}")
+    print(f"Saved model to {agent.weights_path}")
     pool.close()
 
 
