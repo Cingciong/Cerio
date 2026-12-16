@@ -4,14 +4,14 @@ import { flagCurrentSegment, flagDialogOpen } from "./flag.ts";
 import { readButtons, takeFlag, takeRestart } from "./input.ts";
 import { connected, sendFrame, latestReply } from "./net.ts";
 import { camera, render } from "./render.ts";
-import { playSounds } from "./sound.ts";
+import { initAudio, playSounds, updateMusic } from "./sound.ts";
 import { clearEffects, stepEffects } from "./effects.ts";
 import { ReplayPlayer, type ReplayLevel } from "./replay.ts";
 import { initBotMenu, type LaunchSpec } from "./botmenu.ts";
 
 const segments = import.meta.glob("../levels/{normal,castle,caves}/*.json", { eager: true, import: "default" });
 const enclosures = import.meta.glob("../levels/enclosure/*.json", { eager: true, import: "default" });
-const generated = import.meta.glob("../levels/generated/*.json", { eager: true, import: "default" }); // whole levels, e.g. from npm run export-level
+const generated = import.meta.glob("../levels/generated/*.json", { eager: true, import: "default" });
 const fileName = (path: string) => path.split("/").pop()!.replace(".json", "");
 const named = (files: Record<string, unknown>) => Object.entries(files).map(([path, s]) => ({ ...(s as Segment), name: fileName(path) }));
 
@@ -89,6 +89,7 @@ function launch(spec: LaunchSpec): string | null {
       state = createState(level);
     }
     current = { label, spec };
+    updateMusic(state);
     history.replaceState(null, "", url.size ? `?${url}` : location.pathname);
     return null;
   } catch (e) {
@@ -130,6 +131,7 @@ initBotMenu({
 });
 
 const FRAME_MS = 1000 / FPS;
+initAudio();
 let last = performance.now();
 let acc = 0;
 
@@ -162,6 +164,7 @@ function loop(now: number): void {
       state = createState((level = loadLevel(levels.next())));
     }
   }
+  updateMusic(state);
 
   if (state !== effectsState) {
     clearEffects();
@@ -184,9 +187,13 @@ function loop(now: number): void {
         });
     });
 
-    if (!rp?.frozen) step(state, playerButtons);
-    playSounds(state.events);
-    stepEffects(state.events, state.area);
+    if (!rp?.frozen && state.status === "playing") {
+      step(state, playerButtons);
+      updateMusic(state);
+      playSounds(state.events);
+      stepEffects(state.events, state.area);
+    }
+    sendFrame(toFrame(state));
 
     if (connected() && state.frame % FRAMES_PER_DECISION === 0) {
         sendFrame(toFrame(state));

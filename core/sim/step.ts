@@ -1,5 +1,5 @@
 
-import { Button, type Buttons } from "../config/buttons.ts";
+import { Button, has, type Buttons } from "../config/buttons.ts";
 import { SUB, TILE_SUB } from "../config/constants.ts";
 import { PLAYER, PROJECTILES, RULES } from "../config/config.ts";
 import type { GameState } from "./state.ts";
@@ -41,6 +41,7 @@ export type EnemyButtons = Record<number, Buttons>;
 function rewardEnemyKill(state: GameState, enemy: Enemy): void {
   const points = (enemy.cfg as any).score ?? SCORE.defaultEnemy;
   addScore(state, points);
+  state.events.push({ type: "enemyDefeat" });
 }
 
 function damagePlayer(state: GameState): void {
@@ -58,6 +59,7 @@ export function step(state: GameState, buttons: Buttons, enemyButtons: EnemyButt
   stepBlocks(state);
 
   const { player, map, platforms } = state;
+  const playerWasAlive = player.alive;
 
   for (const platform of platforms) {
     const oldX = platform.x;
@@ -103,7 +105,12 @@ export function step(state: GameState, buttons: Buttons, enemyButtons: EnemyButt
   const prevX = player.x;
   const prevY = player.y;
 
+  const wasGrounded = player.onGround;
   const hit = player.update(buttons, map);
+  if (wasGrounded && !player.onGround && player.vy < 0 && has(player.buttons, Button.jump) &&
+  !has(player.prevButtons, Button.jump)) {
+    state.events.push({ type: "jump" });
+  }
   for (const cannon of state.enemies) {
     if (!(cannon instanceof BulletBillCannon) || !cannon.alive || !player.overlaps(cannon)) continue;
 
@@ -208,6 +215,7 @@ export function step(state: GameState, buttons: Buttons, enemyButtons: EnemyButt
     if (item.alive && !item.spawning && player.overlaps(item)) {
       item.alive = false;
       addScore(state, SCORE.powerupCollect);
+      state.events.push({ type: "powerup" });
       const wasStar = player.powerState === 'star' && item.type !== 'star';
       if (wasStar) player.powerState = player.powerBeforeStar;
       if (SUIT_ITEMS.includes(item.type) && player.powerState === 'small') {
@@ -462,7 +470,14 @@ export function step(state: GameState, buttons: Buttons, enemyButtons: EnemyButt
 
   if (player.y > map.height * TILE_SUB) player.alive = false; 
   if (touching(map, player, isDeadly)) player.alive = false; // lava kills, also big Mario and star
-  if (state.area === "overworld" && touching(map, player, isGoal)) state.status = "won"; // the flagpole ends the level
+  if (playerWasAlive && !player.alive) state.events.push({ type: "death" });
   if (!player.alive) state.status = "dead";
-  if (state.area === "overworld" && player.right >= map.width * TILE_SUB) state.status = "won"; // levels without a flagpole end at the right edge of the map
+  if (
+    player.alive &&
+    state.area === "overworld" &&
+    (touching(map, player, isGoal) || player.right >= map.width * TILE_SUB)
+  ) {
+    state.status = "won";
+    state.events.push({ type: "levelComplete" });
+  }
 }
