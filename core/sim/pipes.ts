@@ -24,6 +24,10 @@ function centred(player: Player, p: PipeLink): boolean {
   return c >= p.x * TILE_SUB + MARGIN && c <= (p.x + 2) * TILE_SUB - MARGIN;
 }
 
+function centreX(player: Player, p: PipeLink): number {
+  return p.x * TILE_SUB + ((2 * TILE - player.w) / 2) * SUB;
+}
+
 function onPipe(b: Body, p: PipeLink): boolean {
   const c = b.x + (b.w * SUB) / 2;
   return c >= p.x * TILE_SUB && c <= (p.x + 2) * TILE_SUB;
@@ -41,6 +45,7 @@ export function tryEnterPipe(state: GameState, buttons: Buttons): boolean {
   const i = state.level.pipes.findIndex((p) => canEnter(state, buttons, p));
   if (i < 0) return false;
   state.player.vx = state.player.vy = 0;
+  state.player.x = centreX(state.player, state.level.pipes[i]);
   state.pipe = { pipe: i, phase: "enter", frames: state.player.h };
   return true;
 }
@@ -64,7 +69,7 @@ export function stepPipe(state: GameState): void {
     addScore(state, SCORE.enterCave);
   }
   for (const e of state.enemies) if (e instanceof PiranhaPlant && onPipe(e, target)) e.hide();
-  player.x = target.x * TILE_SUB + ((2 * TILE - player.w) / 2) * SUB;
+  player.x = centreX(player, target);
   player.y = target.opens === "up" ? target.y * TILE_SUB : (target.y + 1) * TILE_SUB - player.h * SUB;
   player.onGround = false;
   state.pipe = { pipe: p.to!, phase: "exit", frames: player.h };
