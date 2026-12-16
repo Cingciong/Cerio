@@ -23,23 +23,22 @@ class EnemyQNetwork(nn.Module):
 
 
 class ActorCriticNetwork(nn.Module):
-    def __init__(self, num_actions=5):
+    def __init__(self, num_actions=6):
         super().__init__()
 
-        self.tile_emb = nn.Embedding(num_embeddings=32, embedding_dim=4)
-        self.ent_emb = nn.Embedding(num_embeddings=32, embedding_dim=3)
+        self.tile_emb = nn.Embedding(num_embeddings=32, embedding_dim=6)
+        self.ent_emb = nn.Embedding(num_embeddings=32, embedding_dim=4)
 
-        self.conv1 = nn.Conv2d(in_channels=7, out_channels=8, kernel_size=3, stride=2, padding=1)
-        self.conv2 = nn.Conv2d(in_channels=8, out_channels=8, kernel_size=3, stride=2, padding=1)
+        self.conv1 = nn.Conv2d(in_channels=10, out_channels=16, kernel_size=3, stride=2, padding=1)
+        self.conv2 = nn.Conv2d(in_channels=16, out_channels=32, kernel_size=3, stride=2, padding=1)
+        self.enemy_linear = nn.Linear(in_features=9, out_features=16)
 
-        self.enemy_linear = nn.Linear(in_features=8, out_features=8)
+        fc_input_dim = 1024 + 16 + 15
 
-        fc_input_dim = 256 + 8 + 15
-
-        self.fc1 = nn.Linear(fc_input_dim, 64)
-        self.fc2 = nn.Linear(64, 32)
-        self.policy_head = nn.Linear(32, num_actions)
-        self.value_head = nn.Linear(32, 1)
+        self.fc1 = nn.Linear(fc_input_dim, 128)
+        self.fc2 = nn.Linear(128, 64)
+        self.policy_head = nn.Linear(64, num_actions)
+        self.value_head = nn.Linear(64, 1)
 
         self._init_weights()
 
@@ -94,12 +93,14 @@ class ActorCriticNetwork(nn.Module):
         logits, value = self.forward(state_dict)
         if deterministic:
             action = torch.argmax(logits, dim=-1)
-            return action.item(), None, value.detach()
+            act_out = action.item() if action.numel() == 1 else action.detach()
+            return act_out, None, value.detach()
 
         dist = Categorical(logits=logits)
         action = dist.sample()
         log_prob = dist.log_prob(action)
-        return action.item(), log_prob.detach(), value.detach()
+        act_out = action.item() if action.numel() == 1 else action.detach()
+        return act_out, log_prob.detach(), value.detach()
 
     def evaluate_actions(self, state_dict, actions):
         logits, values = self.forward(state_dict)
@@ -107,6 +108,135 @@ class ActorCriticNetwork(nn.Module):
         log_probs = dist.log_prob(actions)
         entropy = dist.entropy()
         return log_probs, values, entropy
+
+
+class PlayerRLModel:
+    def __init__(
+        self,
+        num_actions=6,
+        lr=3e-4,
+        gamma=0.99,
+        gae_lambda=0.95,
+        clip_eps=0.2,
+        ppo_epochs=4,
+        batch_size=256,
+        value_coef=0.5,
+        entropy_coef=0.02,
+        weights_path="ppo_model_weights.pth",
+        load_if_exists=False,
+    ):
+        self.num_actions = num_actions
+        self.policy = ActorCriticNetwork(num_actions=num_actions)
+        self.optimizer = optim.Adam(self.policy.parameters(), lr=lr)
+
+        self.gamma = gamma
+        self.gae_lambda = gae_lambda
+        self.clip_eps = clip_eps
+        self.ppo_epochs = ppo_epochs
+        self.batch_size = batch_size
+        self.value_coef = value_coef
+        self.entropy_coef = entropy_coef
+        self.weights_path = weights_path
+
+        if load_if_exists and weights_path and os.path.exists(weights_path):
+            self.policy.load_state_dict(torch.load(weights_path, map_location="cpu"))
+
+        self.clear_rollout()
+
+    def clear_rollout(self):
+        self.states = []
+        self.actions = []
+        self.log_probs = []
+        self.advantages = []
+        self.returns = []
+
+    def add_trajectory(self, states, actions, log_probs, rewards, dones, values, last_value=0.0):
+        """Liczy GAE osobno dla pojedynczego środowiska i dopisuje do wspólnego bufora PPO."""
+        if len(rewards) == 0:
+            return
+
+        vals = values + [float(last_value)]
+        advs = [0.0] * len(rewards)
+        gae = 0.0
+
+        for t in reversed(range(len(rewards))):
+            non_terminal = 0.0 if dones[t] else 1.0
+            delta = rewards[t] + self.gamma * vals[t + 1] * non_terminal - vals[t]
+            gae = delta + self.gamma * self.gae_lambda * non_terminal * gae
+            advs[t] = gae
+
+        rets = [advs[t] + values[t] for t in range(len(rewards))]
+
+        self.states.extend(states)
+        self.actions.extend(actions)
+        self.log_probs.extend(log_probs)
+        self.advantages.extend(advs)
+        self.returns.extend(rets)
+
+    def update(self):
+        if len(self.actions) == 0:
+            return 0.0
+
+        states_batch = {
+            k: torch.stack([s[k] for s in self.states])
+            for k in self.states[0].keys()
+        }
+        actions_tensor = torch.tensor(self.actions, dtype=torch.long)
+        old_log_probs_tensor = torch.tensor(self.log_probs, dtype=torch.float32)
+        advantages_tensor = torch.tensor(self.advantages, dtype=torch.float32)
+        returns_tensor = torch.tensor(self.returns, dtype=torch.float32)
+
+        if advantages_tensor.numel() > 1:
+            advantages_tensor = (advantages_tensor - advantages_tensor.mean()) / (
+                advantages_tensor.std() + 1e-8
+            )
+
+        total_steps = len(self.actions)
+        total_loss_val = 0.0
+        num_updates = 0
+
+        self.policy.train()
+        for _ in range(self.ppo_epochs):
+            indices = torch.randperm(total_steps)
+            for start in range(0, total_steps, self.batch_size):
+                idx = indices[start : start + self.batch_size]
+                mb_states = {k: v[idx] for k, v in states_batch.items()}
+                mb_actions = actions_tensor[idx]
+                mb_old_log_probs = old_log_probs_tensor[idx]
+                mb_advantages = advantages_tensor[idx]
+                mb_returns = returns_tensor[idx]
+
+                new_log_probs, new_values, entropy = self.policy.evaluate_actions(
+                    mb_states, mb_actions
+                )
+
+                ratio = torch.exp(new_log_probs - mb_old_log_probs)
+                surr1 = ratio * mb_advantages
+                surr2 = (
+                    torch.clamp(ratio, 1.0 - self.clip_eps, 1.0 + self.clip_eps)
+                    * mb_advantages
+                )
+
+                policy_loss = -torch.min(surr1, surr2).mean()
+                value_loss = F.mse_loss(new_values, mb_returns)
+                entropy_loss = -entropy.mean()
+
+                loss = (
+                    policy_loss
+                    + self.value_coef * value_loss
+                    + self.entropy_coef * entropy_loss
+                )
+
+                self.optimizer.zero_grad()
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(self.policy.parameters(), max_norm=0.5)
+                self.optimizer.step()
+
+                total_loss_val += loss.item()
+                num_updates += 1
+
+        self.clear_rollout()
+        return total_loss_val / max(num_updates, 1)
 
 class EnemyRLModel:
     def __init__(self, num_actions=5, weights_path="enemy_q_weights.pth", load_if_exists=False):
@@ -195,134 +325,6 @@ class EnemyRLModel:
             return Buttons.press(dir_btn, "jump")
         return 0
 
-
-class PlayerRLModel:
-    def __init__(
-        self,
-        num_actions=5,
-        lr=3e-4,
-        gamma=0.99,
-        gae_lambda=0.95,
-        clip_eps=0.2,
-        ppo_epochs=4,
-        batch_size=64,
-        value_coef=0.5,
-        entropy_coef=0.02,
-        weights_path="ppo_model_weights.pth",
-        load_if_exists=False,
-    ):
-        self.num_actions = num_actions
-        self.policy = ActorCriticNetwork(num_actions=num_actions)
-        self.optimizer = optim.Adam(self.policy.parameters(), lr=lr)
-
-        self.gamma = gamma
-        self.gae_lambda = gae_lambda
-        self.clip_eps = clip_eps
-        self.ppo_epochs = ppo_epochs
-        self.batch_size = batch_size
-        self.value_coef = value_coef
-        self.entropy_coef = entropy_coef
-        self.weights_path = weights_path
-
-        if load_if_exists and weights_path and os.path.exists(weights_path):
-            self.policy.load_state_dict(torch.load(weights_path, map_location="cpu"))
-
-        self.clear_rollout()
-
-    def clear_rollout(self):
-        self.states = []
-        self.actions = []
-        self.log_probs = []
-        self.rewards = []
-        self.dones = []
-        self.values = []
-
-    def add_step(self, state, action, log_prob, reward, done, value):
-        self.states.append({k: v.detach().cpu() for k, v in state.items()})
-        self.actions.append(int(action))
-        self.log_probs.append(float(log_prob.item()))
-        self.rewards.append(float(reward))
-        self.dones.append(bool(done))
-        self.values.append(float(value.item()))
-
-    def update(self, last_value=0.0):
-        if len(self.rewards) == 0:
-            return 0.0
-
-        rewards = self.rewards
-        dones = self.dones
-        values = self.values + [float(last_value)]
-
-        advantages = [0.0] * len(rewards)
-        gae = 0.0
-        for t in reversed(range(len(rewards))):
-            non_terminal = 0.0 if dones[t] else 1.0
-            delta = rewards[t] + self.gamma * values[t + 1] * non_terminal - values[t]
-            gae = delta + self.gamma * self.gae_lambda * non_terminal * gae
-            advantages[t] = gae
-
-        returns = [advantages[t] + self.values[t] for t in range(len(rewards))]
-
-        states_batch = {
-            k: torch.stack([s[k] for s in self.states])
-            for k in self.states[0].keys()
-        }
-        actions_tensor = torch.tensor(self.actions, dtype=torch.long)
-        old_log_probs_tensor = torch.tensor(self.log_probs, dtype=torch.float32)
-        advantages_tensor = torch.tensor(advantages, dtype=torch.float32)
-        returns_tensor = torch.tensor(returns, dtype=torch.float32)
-
-        if advantages_tensor.numel() > 1:
-            advantages_tensor = (advantages_tensor - advantages_tensor.mean()) / (
-                advantages_tensor.std() + 1e-8
-            )
-
-        total_steps = len(self.actions)
-        total_loss_val = 0.0
-        num_updates = 0
-
-        self.policy.train()
-        for _ in range(self.ppo_epochs):
-            indices = torch.randperm(total_steps)
-            for start in range(0, total_steps, self.batch_size):
-                idx = indices[start : start + self.batch_size]
-                mb_states = {k: v[idx] for k, v in states_batch.items()}
-                mb_actions = actions_tensor[idx]
-                mb_old_log_probs = old_log_probs_tensor[idx]
-                mb_advantages = advantages_tensor[idx]
-                mb_returns = returns_tensor[idx]
-
-                new_log_probs, new_values, entropy = self.policy.evaluate_actions(
-                    mb_states, mb_actions
-                )
-
-                ratio = torch.exp(new_log_probs - mb_old_log_probs)
-                surr1 = ratio * mb_advantages
-                surr2 = (
-                    torch.clamp(ratio, 1.0 - self.clip_eps, 1.0 + self.clip_eps)
-                    * mb_advantages
-                )
-
-                policy_loss = -torch.min(surr1, surr2).mean()
-                value_loss = F.mse_loss(new_values, mb_returns)
-                entropy_loss = -entropy.mean()
-
-                loss = (
-                    policy_loss
-                    + self.value_coef * value_loss
-                    + self.entropy_coef * entropy_loss
-                )
-
-                self.optimizer.zero_grad()
-                loss.backward()
-                torch.nn.utils.clip_grad_norm_(self.policy.parameters(), max_norm=0.5)
-                self.optimizer.step()
-
-                total_loss_val += loss.item()
-                num_updates += 1
-
-        self.clear_rollout()
-        return total_loss_val / max(num_updates, 1)
 
 class RLTrainer:
     def __init__(self):

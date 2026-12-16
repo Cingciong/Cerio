@@ -5,7 +5,7 @@ import numpy as np
 import torch
 
 from rl import PlayerRLModel
-from rl_train import action_to_buttons, extract_state_from_buffer
+from rl_train import ACTION_MAP, extract_batch_state
 
 CURRENT_DIR = Path(__file__).resolve().parent
 ROOT_DIR = CURRENT_DIR.parent
@@ -14,29 +14,29 @@ sys.path.append(str(BOT_EVO_DIR))
 from evo.pool import WorkerPool
 
 
-def evaluate_model(weights_path="ppo_model_weights.pth", num_levels=10, action_repeat=2):
-    agent = PlayerRLModel(num_actions=6)
+def evaluate_model(weights_path="ppo_model_p1_best.pth", num_levels=20, action_repeat=2):
+    agent = PlayerRLModel(num_actions=len(ACTION_MAP))
     agent.policy.load_state_dict(torch.load(weights_path, map_location="cpu"))
     agent.policy.eval()
 
-    pool = WorkerPool(workers=4)
-    seeds = np.random.randint(900000, 910000, size=num_levels).tolist()
+    pool = WorkerPool(workers=1)
+    rng = np.random.default_rng(42)
+    seeds = rng.integers(900000, 910000, size=num_levels).tolist()
 
-    print(f"Testing on {num_levels} random levels (seeds: {seeds})...")
+    print(f"Testing on {num_levels} unseen levels (seeds: {seeds})...")
 
     wins = 0
     progresses = []
 
     for i, seed in enumerate(seeds):
-        status, rec = pool.reset(seed=seed, length=120, level_type="normal", n=1)
+        status, rec = pool.reset(seed=int(seed), length=120, level_type="normal", n=1)
 
         while not status.all():
-            state = extract_state_from_buffer(rec)
+            state_batch = extract_batch_state(rec)
             with torch.no_grad():
-                state_batch = {k: v.unsqueeze(0) for k, v in state.items()}
                 action_idx, _, _ = agent.policy.act(state_batch, deterministic=True)
 
-            buttons = action_to_buttons(action_idx)
+            buttons = ACTION_MAP[int(action_idx)]
 
             for _ in range(action_repeat):
                 status, rec = pool.step(np.array([buttons], dtype=np.uint8))
@@ -50,12 +50,14 @@ def evaluate_model(weights_path="ppo_model_weights.pth", num_levels=10, action_r
         prog_pct = int(min(100.0, max(0.0, (max_right / map_width) * 100)))
         progresses.append(prog_pct)
 
-        won = bool(stats[0, 3])
+        outcome = int(stats[0, 5])
+        won = (outcome == 2)
         wins += 1 if won else 0
-        print(f"Level {i+1} (Seed {seed}): {'Won' if won else 'Lost'} ({prog_pct}%)")
+        print(f"Level {i+1} (Seed {seed}): {'Won' if won else 'Lost'} ({prog_pct}%) | status={status[0]}, x={max_right:.1f}/{map_width:.1f}")
 
     winrate = (wins / num_levels) * 100
-    print(f"\nWinrate: {winrate}% ({wins}/{num_levels})")
+    print(f"\nWinrate: {winrate:.1f}% ({wins}/{num_levels})")
+    print(f"Średni postęp: {np.mean(progresses):.1f}%")
 
     if winrate >= 70:
         print("Reached expected values")
@@ -71,7 +73,7 @@ def evaluate_model(weights_path="ppo_model_weights.pth", num_levels=10, action_r
     ax.set_xticks(np.arange(num_levels))
     ax.set_xticklabels(seeds, rotation=90)
     ax.set_yticks([0])
-    ax.set_yticklabels(["Agent PPO"])
+    ax.set_yticklabels(["RL"])
     ax.set_title("Postęp na każdej mapie (ziarno poziomu)", loc="left")
 
     for j in range(num_levels):
