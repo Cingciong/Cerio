@@ -1,3 +1,4 @@
+// Power-up slot data tests.
 import { expect, test } from "vitest";
 import { blockStats, createState, LevelGenerator, loadLevel } from "../core/index.ts";
 import { loadLibrary } from "../headless/tools/segmentFiles.ts";

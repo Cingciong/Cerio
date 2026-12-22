@@ -1,3 +1,4 @@
+// Level generator types.
 import type { AreasFile, LevelFile } from "../world/level.ts";
 
 export type LevelType = "normal" | "castle" | "caves";

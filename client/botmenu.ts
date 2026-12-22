@@ -55,11 +55,16 @@ interface Ranking {
   bots: { run: string; genome: "val" | "gen"; score: number; progress: number; wins: number; levels: number }[];
 }
 
-const BASIC = ["pop", "levels", "gens"];
+const BASIC = ["pop", "levels", "gens", "minutes"];
 const PRESETS: { name: string; hint: string; values: Record<string, number> }[] = [
   { name: "Szybki test", hint: "100 botów, 30 generacji", values: { pop: 100, levels: 2, gens: 30 } },
   { name: "Standard", hint: "200 botów, 500 generacji", values: { pop: 200, levels: 3, gens: 500 } },
-  { name: "Duży", hint: "1000 botów, 6 procesów, 1000 generacji", values: { pop: 1000, levels: 3, gens: 1000, workers: 6 } },
+  { name: "Duży 30 min", hint: "ES, 301 botów, poziomy 300 kafli, sieć ~133 tys. wag (najlepsza w testach), stop po 30 minutach", values: {
+    pop: 301, levels: 4, gens: 100000, minutes: 30, algorithm: 1, esSigma: 0.02, esLr: 0.01, randomStart: 0.25, stages: 300, decisionsPerTile: 8,
+    "network.memory": 2, "network.norm": 0,
+    "network.tileEmb": 8, "network.entEmb": 4, "network.enemyHidden": 24, "network.conv1": 24, "network.conv2": 32, "network.conv3": 48, "network.conv4": 0,
+    "network.dense1": 192, "network.dense2": 96, "network.dense3": 48, "network.dense4": 0,
+  } },
 ];
 const PANEL_KEY = "cerio.botPanel";
 const VALIDATION_SEED = 900_000; // the 20 fixed levels bot-evo validates on: 900000..900019
@@ -267,31 +272,40 @@ async function renderBots(): Promise<void> {
 
 const num = (id: string): number => Number(inputs.get(id)?.value ?? 0);
 
-interface Net { tileEmb: number; entEmb: number; enemyHidden: number; conv1: number; conv2: number; dense: number[] }
+interface Net { tileEmb: number; entEmb: number; enemyHidden: number; conv: number[]; dense: number[]; memory: number; slots: number }
 
 const netOf = (get: (key: string) => number): Net => ({
-  tileEmb: get("tileEmb"), entEmb: get("entEmb"), enemyHidden: get("enemyHidden"), conv1: get("conv1"), conv2: get("conv2"),
-  dense: ["dense1", "dense2", "dense3", "dense4"].map(get).filter((n) => n > 0),
+  tileEmb: get("tileEmb"), entEmb: get("entEmb"), enemyHidden: get("enemyHidden"), conv: ["conv1", "conv2", "conv3", "conv4"].map(get).filter((n) => n > 0),
+  dense: ["dense1", "dense2", "dense3", "dense4"].map(get).filter((n) => n > 0), memory: get("memory"), slots: get("slots"),
 });
 const netFromForm = (): Net => netOf((k) => num(`network.${k}`));
-const netFromConfig = (c: Config | null): Net => netOf((k) => Number(c?.network?.[k] ?? (k === "dense3" || k === "dense4" ? 0 : 1)));
+const netFromConfig = (c: Config | null): Net => netOf((k) => Number(c?.network?.[k] ?? (k === "dense3" || k === "dense4" || k === "conv3" || k === "conv4" || k === "memory" || k === "norm" ? 0 : k === "slots" ? 32 : 1)));
 
 /** Same formula as bot-evo/evo/layout.py (Arch.spec). */
 function paramCount(n: Net): number {
-  let total = 32 * n.tileEmb + 32 * n.entEmb + (5 + n.entEmb) * n.enemyHidden + n.enemyHidden
-    + n.conv1 * (n.tileEmb + n.entEmb) * 9 + n.conv1 + n.conv2 * n.conv1 * 9 + n.conv2;
-  let prev = n.conv2 * 32 + n.enemyHidden + 15;
+  let total = n.slots * n.tileEmb + n.slots * n.entEmb + (5 + n.entEmb) * n.enemyHidden + n.enemyHidden;
+  let ch = n.tileEmb + n.entEmb, h = 15, w = 32;
+  for (const c of n.conv) { total += c * ch * 9 + c; ch = c; h = Math.ceil(h / 2); w = Math.ceil(w / 2); }
+  let prev = ch * h * w + n.enemyHidden + scalarsOf(n);
   for (const d of n.dense) { total += prev * d + d; prev = d; }
   return total + prev * 6 + 6;
 }
+
+const scalarsOf = (n: Net): number => (n.memory >= 2 ? 37 : n.memory === 1 ? 24 : 15);
+
+const flatOf = (n: Net): number => {
+  let h = 15, w = 32;
+  for (const _ of n.conv) { h = Math.ceil(h / 2); w = Math.ceil(w / 2); }
+  return n.conv[n.conv.length - 1] * h * w;
+};
 
 /** The network drawn as columns of neurons (a column shows at most 14 of them; the number under it is the real size). */
 function netSvg(n: Net): SVGSVGElement {
   const ns = "http://www.w3.org/2000/svg";
   const W = 720, H = 210, top = 38, bottom = 158;
   const cols: { name: string; count: number; label?: string[] }[] = [
-    { name: "widok 32x15", count: 480 }, { name: "splot 1", count: n.conv1 }, { name: "splot 2", count: n.conv2 },
-    { name: "+ wrogowie + gracz", count: n.conv2 * 32 + n.enemyHidden + 15 },
+    { name: "widok 32x15", count: 480 }, ...n.conv.map((c, i) => ({ name: `splot ${i + 1}`, count: c })),
+    { name: "+ wrogowie + gracz", count: flatOf(n) + n.enemyHidden + scalarsOf(n) },
     ...n.dense.map((d, i) => ({ name: `warstwa ${i + 1}`, count: d })),
     { name: "przyciski", count: 6, label: ["lewo", "prawo", "skok", "bieg", "dół", "atak"] },
   ];
@@ -369,6 +383,51 @@ function tensorboardBox(): HTMLElement {
   return box("TensorBoard", line(button("uruchom i pokaż", start), " ", h("a", { href: "/tensorboard/", target: "_blank" }, "otwórz w nowej karcie"), " ", msg), frame);
 }
 
+interface ProgressRow { gen: number; best: number; top: number; mean: number | null }
+
+/** Progress (0-1, share of the level) per generation: best genome, mean of the elite, mean of the whole population. */
+function progressChart(rows: ProgressRow[]): HTMLElement {
+  if (rows.length < 2) return h("p", {}, "(za mało pokoleń)");
+  const ns = "http://www.w3.org/2000/svg";
+  const W = 720, H = 240, left = 36, right = 8, top = 10, bottom = 24;
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.setAttribute("width", "100%");
+  const el = (tag: string, attrs: Record<string, string | number>, text?: string) => {
+    const e = document.createElementNS(ns, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+    if (text !== undefined) e.textContent = text;
+    svg.append(e);
+  };
+  const g0 = rows[0].gen, g1 = rows[rows.length - 1].gen;
+  const x = (g: number) => left + ((g - g0) / Math.max(g1 - g0, 1)) * (W - left - right);
+  const y = (v: number) => top + (1 - v) * (H - top - bottom);
+  for (const v of [0, 0.25, 0.5, 0.75, 1]) {
+    el("line", { x1: left, y1: y(v), x2: W - right, y2: y(v), stroke: "currentColor", "stroke-opacity": 0.2 });
+    el("text", { x: left - 4, y: y(v) + 4, "text-anchor": "end", fill: "currentColor", "font-size": 11 }, `${Math.round(v * 100)}%`);
+  }
+  el("text", { x: left, y: H - 6, fill: "currentColor", "font-size": 11 }, `gen ${g0}`);
+  el("text", { x: W - right, y: H - 6, "text-anchor": "end", fill: "currentColor", "font-size": 11 }, `gen ${g1}`);
+  const series: { name: string; color: string; value: (r: ProgressRow) => number | null }[] = [
+    { name: "najlepszy", color: "#ff5555", value: (r) => r.best },
+    { name: "elita (10%)", color: "#ffd24a", value: (r) => r.top },
+    { name: "średnia populacji", color: "#55c8ff", value: (r) => r.mean },
+  ];
+  series.forEach((s, i) => {
+    const pts = rows.flatMap((r) => { const v = s.value(r); return v === null ? [] : [`${x(r.gen)},${y(v)}`]; });
+    if (pts.length > 1) el("polyline", { points: pts.join(" "), fill: "none", stroke: s.color, "stroke-width": 2 });
+    el("text", { x: left + 8 + i * 170, y: top + 12, fill: s.color, "font-size": 12, "font-weight": "bold" }, s.name);
+  });
+  return svg as unknown as HTMLElement;
+}
+
+async function loadProgress(run: string | null, target: HTMLElement): Promise<void> {
+  if (!run) { target.replaceChildren(h("p", {}, "(wybierz model)")); return; }
+  const { rows } = await call<{ rows: ProgressRow[] }>(`progress/${run}`);
+  const last = rows[rows.length - 1];
+  target.replaceChildren(progressChart(rows), last ? h("p", {}, `gen ${last.gen}: najlepszy ${Math.round(last.best * 100)}%, elita ${Math.round(last.top * 100)}%${last.mean === null ? "" : `, średnia ${Math.round(last.mean * 100)}%`}`) : "");
+}
+
 async function renderTrain(keepForm = false): Promise<void> {
   schema ??= await call<Schema>("schema.json");
   const [models, status] = await Promise.all([call<Model[]>("models.json"), call<Status>("status.json")]);
@@ -387,7 +446,8 @@ async function renderTrain(keepForm = false): Promise<void> {
     setTimeout(() => void renderTrain(true), 400);
   };
 
-  const state = h("p", {}, h("b", {}, running ? `TRENING DZIAŁA: ${running}, generacja ${status.gen ?? "?"}` : "Żaden trening nie działa."), " ", running && button("STOP (po bieżącej generacji)", () => void send("stop", { run: running })));
+  const state = h("p", {}, h("b", {}, running ? `TRENING DZIAŁA: ${running}, generacja ${status.gen ?? "?"}` : "Żaden trening nie działa."), " ", running && button("STOP (po bieżącej generacji)", () => void send("stop", { run: running })), " ",
+    running && button("POKAŻ NA ŻYWO (najlepszy z generacji)", () => void api.launch({ kind: "watch", run: running })));
 
   const name = h("input", { type: "text", value: `bot-${new Date().toISOString().slice(5, 10).replace("-", "")}`, maxLength: 40 });
   const choose = h("select", {}, h("option", { value: "" }, "NOWY MODEL"), ...models.map((m) => h("option", { value: m.name, selected: m.name === selected }, `${m.name} | ${m.generations} pok. | ${fmtDate(m.created)}`)));
@@ -401,6 +461,9 @@ async function renderTrain(keepForm = false): Promise<void> {
   const logRun = running ?? selected;
   if (logRun) void call<{ lines: string[] }>(`log/${logRun}`).then((r) => { log.textContent = r.lines.join("\n") || "(brak logu)"; log.scrollTop = log.scrollHeight; });
 
+  const chart = h("div", { id: "progress-chart" });
+  void loadProgress(logRun, chart);
+
   const form = h("div", {});
   if (keepForm && inputs.size) {
     form.append(...new Set([...inputs.values()].map((i) => i.closest("details")!)));
@@ -409,7 +472,7 @@ async function renderTrain(keepForm = false): Promise<void> {
     const values = locked ? await call<Config>(`${selected}/config.json`) : null;
     const advanced = Object.keys(schema.evolution).filter((k) => !BASIC.includes(k));
     const presets = line("Szablony: ", ...PRESETS.flatMap((p) => [button(p.name, () => {
-      for (const [k, v] of Object.entries(p.values)) { const i = inputs.get(`evolution.${k}`); if (i && !i.disabled) i.value = String(v); }
+      for (const [k, v] of Object.entries(p.values)) { const i = inputs.get(k.includes(".") ? k : `evolution.${k}`); if (i && !i.disabled) i.value = String(v); }
     }), ` (${p.hint}) `]));
     const diagram = h("div", {});
     const refresh = () => {
@@ -436,7 +499,7 @@ async function renderTrain(keepForm = false): Promise<void> {
     line(locked ? "Zapisz parametry działa także w trakcie treningu: pola [zmiana na żywo] zadziałają od następnej generacji." : "Trening działa w tle, możesz zamknąć kartę."),
     line(start, " ", save, " ", msg));
 
-  body.replaceChildren(state, tensorboardBox(), step1, box("Krok 2: ustawienia", line("Domyślne wartości są rozsądne. Każde pole ma opis."), form), step3, box("Log treningu", log));
+  body.replaceChildren(state, tensorboardBox(), step1, box("Krok 2: ustawienia", line("Domyślne wartości są rozsądne. Każde pole ma opis."), form), step3, box("Postęp w pokoleniach (jak daleko przechodzą poziom)", chart), box("Log treningu", log));
 }
 
 /** While the form is being edited, only the status line and the log are refreshed. */
@@ -446,6 +509,8 @@ async function refreshStatus(): Promise<void> {
   if (text) text.textContent = s.active ? `TRENING DZIAŁA: ${s.active}, generacja ${s.gen ?? "?"}` : "Żaden trening nie działa.";
   const run = s.active ?? selected;
   const pre = body.querySelector("pre:last-of-type");
+  const chart = body.querySelector<HTMLElement>("#progress-chart");
+  if (run && chart) void loadProgress(run, chart);
   if (run && pre) pre.textContent = (await call<{ lines: string[] }>(`log/${run}`)).lines.join("\n") || "(brak logu)";
 }
 

@@ -1,3 +1,4 @@
+// Lava and flagpole tests.
 import { expect, test } from "vitest";
 import { Button, createState, loadLevel, step } from "../core/index.ts";
 

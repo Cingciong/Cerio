@@ -11,7 +11,7 @@ import numpy as np
 
 from .layout import OBS_DTYPE, ROOT
 
-RESET, STEP, RESULT, QUIT = 1, 2, 3, 0
+RESET, STEP, RESULT, QUIT, LEVEL = 1, 2, 3, 0, 4
 
 
 class WorkerPool:
@@ -74,8 +74,14 @@ class WorkerPool:
         for proc, size in zip(self.procs, self.sizes):
             if size:
                 self._send(proc, RESULT, b"")
-        out = [np.frombuffer(self._recv(p), dtype="<f4").reshape(-1, 6) for p, s in zip(self.procs, self.sizes) if s]
+        out = [np.frombuffer(self._recv(p), dtype="<f4").reshape(-1, 7) for p, s in zip(self.procs, self.sizes) if s]
         return np.concatenate(out)
+
+    def level_file(self):
+        """The level built by the last reset (all workers build the same one)."""
+        proc = next(p for p, s in zip(self.procs, self.sizes) if s)
+        self._send(proc, LEVEL, b"")
+        return json.loads(self._recv(proc))
 
     def close(self) -> None:
         for proc in self.procs:

@@ -1,3 +1,4 @@
+# Generates the project Gantt chart.
 import datetime as dt
 from pathlib import Path
 from openpyxl import Workbook

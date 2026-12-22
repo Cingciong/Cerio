@@ -1,3 +1,4 @@
+// Public API of the game core.
 export * from "./config/config.ts";
 export * from "./config/constants.ts";
 export * from "./config/buttons.ts";

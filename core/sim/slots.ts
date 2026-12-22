@@ -1,3 +1,4 @@
+// Question block contents per segment style.
 import { RULES } from "../config/config.ts";
 import type { ItemType, SlotItem } from "../entities/powerup.ts";
 import type { GameState } from "./state.ts";

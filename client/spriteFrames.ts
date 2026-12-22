@@ -1,3 +1,4 @@
+// Sprite sheet frame coordinates.
 import { Tile } from "../core/world/tiles.ts";
 
 export interface SpriteFrame {

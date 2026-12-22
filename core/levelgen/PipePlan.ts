@@ -1,3 +1,4 @@
+// Where pipes to caves are placed along a level.
 import type { Rng } from "../sim/rng.ts";
 
 const SIGMA = 0.2;

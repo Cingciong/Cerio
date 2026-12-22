@@ -1,3 +1,4 @@
+// One simulation frame: player, enemies, items, collisions.
 
 import { Button, has, type Buttons } from "../config/buttons.ts";
 import { SUB, TILE_SUB } from "../config/constants.ts";

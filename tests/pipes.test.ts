@@ -1,3 +1,4 @@
+// Pipe and cave tests.
 import { expect, test } from "vitest";
 import { Button, createState, LevelGenerator, loadLevel, PiranhaPlant, pipeChance, step, SUB, TILE_SUB, type GameState, type GeneratedLevel } from "../core/index.ts";
 import { loadLibrary } from "../headless/tools/segmentFiles.ts";

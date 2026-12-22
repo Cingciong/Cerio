@@ -1,3 +1,4 @@
+// Keyboard to button mapping.
 import { Button, type ButtonName, type Buttons } from "../core/index.ts";
 
 

@@ -1,3 +1,4 @@
+// Map bounds tests.
 import { expect, test } from "vitest";
 import { Button, createState, loadLevel, step, TILE_SUB, type LevelFile } from "../core/index.ts";
 

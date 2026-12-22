@@ -1,3 +1,4 @@
+// Loads and filters level segments.
 import { ENEMIES, TILES } from "../config/config.ts";
 import { isSlotItem } from "../entities/powerup.ts";
 import { tileIdOfChar } from "../world/tiles.ts";

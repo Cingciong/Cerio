@@ -1,3 +1,4 @@
+// Power-up items and their movement.
 import { Body } from "./body.ts";
 import { TILE_SUB, SUB } from "../config/constants.ts";
 import type { TileMap } from "../world/tiles.ts";

@@ -1,3 +1,4 @@
+// Finds good spots for power-up blocks in a segment.
 import { TILES } from "../config/config.ts";
 import type { Segment } from "./types.ts";
 

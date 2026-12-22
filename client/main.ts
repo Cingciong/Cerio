@@ -97,8 +97,17 @@ function launch(spec: LaunchSpec): string | null {
   }
 }
 
+/** ?humantest: the test levels (levels/generated/test-XX) one after another in a loop; death restarts the level, only completed runs are saved. */
+const testLevels = generatedNames.filter((n) => /^test-\d+$/.test(n));
+const humanTest = new URLSearchParams(location.search).has("humantest") && testLevels.length > 0;
+
 function startFromUrl(): void {
   const p = new URLSearchParams(location.search);
+  if (humanTest) {
+    launch({ kind: "generated", name: testLevels[0] });
+    history.replaceState(null, "", "?humantest");
+    return;
+  }
   const watch = p.get("watch");
   const map = p.get("map");
   const saved = p.get("generated");
@@ -138,6 +147,9 @@ let acc = 0;
 const FRAMES_PER_DECISION = 4;
 
 let botEnabled = false;
+let lastHumanTime = "";
+let humanActions: number[] = []; // buttons of every frame of the current attempt
+const bestHuman: Record<string, number> = {}; // best time (frames) per level in this session
 let effectsState = state;
 
 window.addEventListener("keydown", (e) => {
@@ -153,12 +165,25 @@ function loop(now: number): void {
   last = now;
   if (flagDialogOpen()) acc = 0;
 
-  if (!replay && (takeRestart() || (botEnabled && state.status === "dead"))) {
+  if (!replay && (takeRestart() || (botEnabled && state.status === "dead") || (humanTest && state.status === "dead"))) {
     state = createState(level);
   }
   if (takeFlag() && import.meta.env.DEV) flag();
   if (!replay && state.status === "won") {
-    if (fixedLevel) {
+    if (import.meta.env.DEV && current.spec.kind === "generated") { // human run on a saved level: time + buttons of every frame (bot-evo/human_runs.csv, replay ?watch=czlowiek)
+      const name = current.spec.name;
+      lastHumanTime = `${name} ${(state.frame / FPS).toFixed(2)} s`;
+      bestHuman[name] = Math.min(bestHuman[name] ?? Infinity, state.frame);
+      void fetch("/__bot/human-run", { method: "POST", body: JSON.stringify({ name, frames: state.frame, coins: state.coins, actions: humanActions.slice(0, state.frame) }) });
+      if (humanTest) { // next test level, after the last one back to the first
+        const i = (testLevels.indexOf(name) + 1) % testLevels.length;
+        launch({ kind: "generated", name: testLevels[i] });
+        history.replaceState(null, "", "?humantest");
+      }
+    }
+    if (humanTest) {
+      // launched above
+    } else if (fixedLevel) {
       state = createState(level);
     } else {
       state = createState((level = loadLevel(levels.next())));
@@ -169,6 +194,7 @@ function loop(now: number): void {
   if (state !== effectsState) {
     clearEffects();
     effectsState = state;
+    humanActions = []; // a new attempt: the recording starts again
   }
 
   while (acc >= FRAME_MS) {
@@ -188,6 +214,7 @@ function loop(now: number): void {
     });
 
     if (!rp?.frozen && state.status === "playing") {
+      if (!rp) humanActions.push(playerButtons);
       step(state, playerButtons);
       updateMusic(state);
       playSounds(state.events);
@@ -203,7 +230,9 @@ function loop(now: number): void {
 
   const ring = state.redRings.find((r) => r.phase === "active");
   const red = ring ? `  red ${ring.collected.filter(Boolean).length}/${ring.coins.length} ${Math.ceil(ring.timer / FPS)}s` : "";
-  const info = `${level.name}  coins ${state.coins}${red}  frame ${state.frame}  server ${connected() ? "on" : "off"}`;
+  const name = current.spec.kind === "generated" ? current.spec.name : "";
+  const human = name ? `  czas ${(state.frame / FPS).toFixed(2)} s${bestHuman[name] ? `  najlepszy ${(bestHuman[name] / FPS).toFixed(2)} s` : ""}${humanTest ? `  poziom ${testLevels.indexOf(name) + 1}/${testLevels.length}` : ""}` : "";
+  const info = `${level.name}  coins ${state.coins}${red}${human}${lastHumanTime ? `  ostatni ${lastHumanTime}` : ""}  server ${connected() ? "on" : "off"}`;
   render(ctx, state, camera(state), replay ? `${replay.label()}  coins ${state.coins}` : info);
   requestAnimationFrame(loop);
 }

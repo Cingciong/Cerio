@@ -1,3 +1,4 @@
+// Game state and its creation.
 import { Enemy } from "../entities/enemy.ts";
 import type { Level } from "../world/level.ts";
 import { PLAYER } from "../config/config.ts";

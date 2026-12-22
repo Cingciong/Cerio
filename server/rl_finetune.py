@@ -1,3 +1,4 @@
+# Fine-tunes a trained PPO player model.
 import shutil
 import sys
 import random

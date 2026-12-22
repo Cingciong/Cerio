@@ -3,13 +3,15 @@
 // ?watch=<run>&gen=7      a fixed generation, gen=val the best validated one
 // ?watch                  newest run
 
-import type { Level } from "../core/index.ts";
+import { loadLevel, startAt, type Level } from "../core/index.ts";
 
 export interface ReplayLevel {
   seed: number;
   length: number;
   type: string;
   segment?: string; // map from levels/<folder>/ or "generated/<name>", instead of seed
+  start?: number; // tile the run began at (training also starts in the middle of levels)
+  map?: Parameters<typeof loadLevel>[0]; // the level itself (training on easy segments builds levels the seed alone does not give)
   progress: number;
   coins: number;
   won: boolean;
@@ -84,7 +86,9 @@ export class ReplayPlayer {
       if (this.pending) [this.data, this.pending] = [this.pending, null];
     }
     this.current = this.data.levels[this.index];
-    return this.levelOf(this.current);
+    (globalThis as { __replayStart?: number }).__replayStart ??= performance.now(); // first replayed frame, for recording videos
+    const level = this.current.map ? loadLevel(this.current.map) : this.levelOf(this.current);
+    return level && this.current.start ? startAt(level, this.current.start) : level;
   }
 
   /** Call before every step. `frozen`: do not step (waiting for data or pausing after the run). */

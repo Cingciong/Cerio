@@ -1,3 +1,4 @@
+// Level generator tests.
 import { expect, test } from "vitest";
 import { canFollow, joint, LevelGenerator, LevelSequence } from "../core/index.ts";
 import { loadLibrary } from "../headless/tools/segmentFiles.ts";

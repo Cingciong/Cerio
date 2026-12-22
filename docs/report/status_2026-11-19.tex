@@ -1,0 +1,111 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[utf8]{inputenc}
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\else
+  \usepackage{fontspec} % XeLaTeX / LuaLaTeX: Latin Modern w Unicode, z polskimi literami
+\fi
+\usepackage[polish]{babel}
+\usepackage[margin=2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{ltablex}
+\keepXColumns
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+
+\setlist{nosep}
+\graphicspath{{img/}}
+
+\title{Cerio\\[0.3em]\large Raport}
+\author{Igor Maciejak 197838}
+\date{19.11.2026}
+
+\begin{document}
+
+\maketitle
+
+\subsection*{Funkcjonalności działające}
+\begin{itemize}
+  \item sprite'y SMB3, w~tym power-up Tanooki,
+  \item nowi przeciwnicy: Boomerang Bro, Venus Fire Trap, Hammer Bro w~segmentach,
+  \item nowe mapy oraz poprawione wcześniejsze poziomy, segmenty i~jaskinie,
+  \item poprawki przeciwników i~zasad power-upów (Koopa, Paratroopa, Piranha, fireball, star),
+  \item bot ewolucyjny (algorytm genetyczny i~strategia ewolucyjna (ES)): sieć konwolucyjna sterująca Mario, trening na losowych poziomach, menu bota w~grze z~podglądem treningu na żywo i~TensorBoardem,
+  \item planer A* przechodzący poziomy przez przeszukiwanie symulacji (19 z~20 losowych map),
+  \item narzędzia diagnostyczne bota: przyczyny porażek, ocena trudności segmentów 0--1000, oznaczenie segmentów nie do przejścia,
+  \item rozbudowany model RL.
+\end{itemize}
+
+\subsection*{Funkcjonalności w~toku}
+\begin{itemize}
+  \item muzyka w~grze,
+  \item uczenie sieci od planera A* połączone z~ewolucją,
+  \item dalszy rozwój modelu RL,
+  \item dodanie sieci neuronowej sterującej postaciami,
+  \item kolejne mapy i~poprawki segmentów.
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.48\textwidth]{smb3_tanooki.png}\hfill
+  \includegraphics[width=0.48\textwidth]{smb3_sprites.png}
+  \caption{Sprite'y SMB3: Mario z~power-upem Tanooki oraz bloki i~przeciwnicy SMB3.}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\textwidth]{bot_porownanie.png}
+  \caption{Porównanie botów na 20 losowych mapach po 120 kafli: sieć z~algorytmem genetycznym, sieć z~ES i~planer A*.}
+\end{figure}
+
+\newpage
+\section{Podział prac w zespole}
+
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.6cm} X@{}}
+\toprule
+\textbf{Osoba} & \textbf{Zakres prac} \\
+\midrule
+Igor Maciejak & Bot ewolucyjny (GA, ES), menu bota w~grze, planer A*, diagnostyka i~ocena trudności segmentów. \\
+\addlinespace
+Wojciech Milewski & Modyfikacje poziomów, poprawki pojawiania się Koopa i~Paratroopa. \\
+\addlinespace
+Albert Piątkowski & Przeciwnik Boomerang Bro, naprawa błędów, poprawki segmentów: wypełnianie pustych przestrzeni, modyfikacja miejsc trudnych do przejścia. \\
+\addlinespace
+Jakub Piotrowicz & Przeciwnik Pirania plant fire version, nowy segment. \\
+\addlinespace
+Antoni Stępień & Naprawa błędów związanych z~przeciwnikami. \\
+\addlinespace
+Filip Pawelec & Sprite power-upu Tanooki, poprawa błędów na wcześniej dodanych poziomach. \\
+\addlinespace
+Jan Nowosadzki & Naprawa błędów na wcześniej dodanych poziomach, dodanie nowych map. \\
+\addlinespace
+Maria Szcześniak & Sprite'y SMB3, muzyka. \\
+\addlinespace
+Michał Mańkowski & Model RL, dodanie sieci neuronowej do postaci. \\
+\bottomrule
+\end{tabularx}
+
+\section{Ocena}
+
+\begin{tabularx}{\textwidth}{@{}p{3.6cm} c X@{}}
+\toprule
+\textbf{Osoba} & \textbf{Ocena} & \textbf{Uzasadnienie} \\
+\midrule
+Igor Maciejak     & --- & Kierownik projektu. \\
+Wojciech Milewski & 4   & Poprawki poziomów i~pojawiania się przeciwników. \\
+Antoni Stępień    & 4   & Poprawki przeciwników (nakładanie się, animacja Paratroopy). \\
+Filip Pawelec     & 4   & Sprite Tanooki, poprawki poziomów i~jaskiń. \\
+Jakub Piotrowicz  & 4,5 & Nowy przeciwnik strzelający (Pirania plant fire version), segment i~poprawki map. \\
+Maria Szcześniak  & 5   & Pełny zestaw sprite'ów SMB3, muzyka. \\
+Albert Piątkowski & 4,5 & Nowy przeciwnik z~własnym zachowaniem (Boomerang Bro), naprawa błędów i~segmentów. \\
+Jan Nowosadzki    & 4,5 & Nowe mapy, poprawki zasad power-upów. \\
+Michał Mańkowski  & 4,5 & Rozbudowa modelu RL, sieć neuronowa dla postaci. \\
+\bottomrule
+\end{tabularx}
+
+\end{document}

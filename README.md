@@ -1,29 +1,39 @@
-# Podział pracy
-
-Albert, Wojtek 2tyg:	
-* Proceduralne generowanie poziomów 
-
-Kuba Filip Janek i Antoni 2tyg:
-* dodanie  power up mechaniki maria, dodanie przeciwników, dodanie ich ruchów, mechaniki
-
-Michał i Igor:
-* RL i EVO
-
 # Cerio
 
-A 2D platformer that is simply Mario, running in the browser, with a bot that autonomously completes procedurally generated levels. The bot is trained in two ways, neuroevolution and reinforcement learning, and the two are compared.
+A 2D platformer in the style of Super Mario Bros., running in the browser, with procedurally generated levels and bots that complete them on their own. The bots are trained with neuroevolution (genetic algorithm, evolution strategy (ES)) and reinforcement learning (PPO) and compared with a search-based A* planner and a human player.
 
-## Project goals
+📄 **Project documentation: [docs/report/documentation.pdf](docs/report/documentation.pdf)**
 
-- Game: Mario clone in the browser (run, jump, enemies, blocks, mushrooms, coins, flagpole). All power-ups from SMB 1–3 (except 1-Up, Heart, Bomb, Magic Potion, Magic Whistle, Goomba's Shoe). Levels are assembled from segments of the original Mario levels.
-- Bot: reads game metadata (no rendering); neural network on the server, trained with neuroevolution and with RL.
-- Criteria: ≥ 70% of the 10 test levels completed, in less than 3× human completion time, for both approaches.
+## Features
+
+- Game: running, jumping, crouching, attacking, blocks, coins and red coins, score, pipes leading to caves, moving platforms, lava, flagpole.
+- 8 power-ups from SMB1 and SMB3: Super Mushroom, Fire Flower, Super Star, Stopwatch, Super Leaf, Tanooki Suit, Frog Suit, Hammer Suit.
+- About 20 enemy types: Goomba, Para-Goomba, Koopa Troopa, Koopa Paratroopa, Buzzy Beetle, Spiny, Piranha Plant, Venus Fire Trap, Hammer Bro, Boomerang Bro, Bullet Bill, Cheep Cheep, Podoboo, Bowser and more.
+- Procedural levels assembled from segments of the original SMB1 and SMB3 levels (overworld, caves, castles); the same seed gives the same level.
+- SMB1 and SMB3 sprites, music and sound effects, switching with the segment.
+- Bots: genetic algorithm and evolution strategy (ES) (`bot-evo/`), PPO (`server/`), A* planner; a small network can also drive the enemies.
+- Bot menu in the game: watch training live, replays of the best bots (`?watch=`), TensorBoard.
+
+## Results
+
+10 test levels of 120 tiles (`bot-evo/testset.json`), requirement: at least 70% completed, each in less than 3× the human time.
+
+| Agent | Completed | Mean progress | Worst time / human time |
+|---|---|---|---|
+| Human | 10/10 | 100% | 1.00 |
+| A* planner | 10/10 | 100% | 0.77 |
+| GA | 9/10 | 93% | 0.93 |
+| ES | 9/10 | 98% | 0.93 |
+| RL (PPO) | 9/10 | 95% | 0.84 |
+
+All bots meet both requirements. Details and charts: [docs/report/documentation.pdf](docs/report/documentation.pdf).
 
 ## Stack
 
-- Client: TypeScript, HTML5 Canvas (no Pygame). The game works without the server.
+- Client: TypeScript, Vite, HTML5 Canvas. The game works without the server.
 - Headless game core for training: Node.js, the same deterministic code as in the client.
-- Server: Python, PyTorch, WebSocket.
+- Training: Python, PyTorch, TensorBoard.
+- Server: Python, FastAPI, WebSocket (live bot and enemies in the browser).
 
 ## Run
 
@@ -31,33 +41,37 @@ A 2D platformer that is simply Mario, running in the browser, with a bot that au
 npm install
 npm run dev          # game: http://localhost:5173
 npm run headless     # game in Node, no graphics, speed test
-npm test             # determinism test
+npm test             # tests (determinism, observation)
 
-python -m venv server/.venv
-server/.venv/Scripts/pip install -r server/requirements.txt
-server/.venv/Scripts/python -m uvicorn main:app --port 8000 --app-dir server   # optional
+pip install -r server/requirements.txt
+python -m uvicorn main:app --port 8000 --app-dir server     # optional: live RL bot
+
+python bot-evo/train.py                                     # evolution bot training (settings: bot-evo/USTAWIENIA.md)
+python server/rl_testset.py --minutes 40                    # PPO on the test levels
+python bot-evo/requirements.py --runs ft_es ft_ga --replays RL=bot-evo/runs/rl_ppo/best_val_replay.json   # results vs requirements
 ```
 
 ## Code
 
 | Folder | Content |
 |---|---|
-| `shared/game.json` | all constants: units, buttons, tiles, physics, enemies, rules, view (read by TS and Python) |
-| `core/` | game: tiles, level loader, physics (`body.ts`), `player.ts`, `enemy.ts`, `step.ts`, server message (`frame.ts`) |
-| `levels/` | levels as JSON |
-| `client/` | browser: game loop, keyboard, hitbox renderer, WebSocket |
-| `headless/` | the same game in Node without graphics |
-| `server/` | Python: WebSocket `/ws`, message structs (`frame.py`), `game_config.py` (adapter for `shared/game.json`) |
+| `shared/game.json` | all constants: units, buttons, tiles, physics, enemies, items, rules, view (read by TS and Python) |
+| `core/` | game: tiles, level loader and generator, physics, player, enemies, power-ups, pipes, `step.ts`, bot observation |
+| `levels/` | segments and levels as JSON |
+| `client/` | browser: game loop, keyboard, sprites, sound, bot menu, replays, WebSocket |
+| `headless/` | the same game in Node without graphics, level tools |
+| `bot-evo/` | evolution bots (GA, ES), A* planner, test set, comparison |
+| `server/` | Python: PPO for the player and the enemies, WebSocket server |
 | `tests/` | Vitest |
 
 ## Files
 
 | File | Description |
 |---|---|
+| `docs/report/documentation.pdf` | **Project documentation** (LaTeX source `documentation.tex`) |
+| `docs/report/status_*.pdf` | Status reports (22.10, 19.11) |
 | `docs/architecture.md` | Modules, stack, communication graph |
 | `docs/game.md` | Game: sizes, level generation, pipes, power-ups |
-| `docs/requirements.md` | Hard requirements, game objects, task list |
-| `docs/report/documentation.tex` | Project documentation (LaTeX, PDF version alongside) |
+| `docs/requirements.md` | Game requirements, objects, task list |
 | `docs/report/gantt.py` | Generates the schedule (`gantt-chart.png`, `gantt-chart.xlsx`) |
-| `docs/presentations/` | Checkpoint presentations |
-
+| `docs/presentations/` | Presentations |

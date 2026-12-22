@@ -1,8 +1,9 @@
+// Level file format and loader.
 import { ENEMIES } from "../config/config.ts";
 import { TILE, TILE_SUB } from "../config/constants.ts";
 import type { PipeLink } from "./pipes.ts";
 import { isSlotItem, type SlotItem } from "../entities/powerup.ts";
-import { createTileMap, Tile, tileIdOfChar, type TileMap } from "./tiles.ts";
+import { createTileMap, isDeadly, isSolid, Tile, tileIdOfChar, type TileMap } from "./tiles.ts";
 
 export interface AreaFile {
   rows: string[];
@@ -137,6 +138,19 @@ export function gameAt(level: Pick<Level, "game" | "areas">, areaName: string, t
   }
   if (segment) return segment.name.toLowerCase().includes("smb3") ? "smb3" : "smb1";
   return level.game;
+}
+
+/** The same level with the player starting at the first column >= `tile` where he can stand (bot-evo trains later parts of a level this way). */
+export function startAt(level: Level, tile: number): Level {
+  const map = level.areas.overworld.map;
+  for (let tx = Math.max(0, Math.floor(tile)); tx < map.width - 1; tx++) {
+    for (let ty = 2; ty < map.height; ty++) {
+      if (isSolid(map, tx, ty) && !isSolid(map, tx, ty - 1) && !isSolid(map, tx, ty - 2) && !isDeadly(map, tx, ty - 1)) {
+        return { ...level, playerStart: { x: tx * TILE_SUB, y: (ty - 1) * TILE_SUB } };
+      }
+    }
+  }
+  return level;
 }
 
 function loadArea(file: AreaFile, name: string): Area {

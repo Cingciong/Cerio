@@ -8,6 +8,7 @@ import { Button, has, type Buttons } from "../config/buttons.ts";
 import { ENEMIES, PIRANHA, type EnemyConfig } from "../config/config.ts";
 import { TILE_SUB, SUB } from "../config/constants.ts";
 import { isDeadly, isSolid, toTile, type TileMap } from "../world/tiles.ts";
+import { Rng } from "../sim/rng.ts";
 
 export type EnemyController = (enemy: Enemy, map: TileMap, player?: Body) => Buttons | undefined;
 export type EnemyActionState = 'default' | 'shell_idle' | 'shell_sliding' | 'falling';
@@ -948,6 +949,7 @@ export class HammerBro extends Enemy {
 
   private decisionTimer = 0;
   private currentAction: Buttons = 0;
+  private rng: Rng; // seeded from the spawn: random moves, but the same in every game (bots and replays need a deterministic game)
   private shouldJump = false;
   private shouldThrow = false;
 
@@ -964,6 +966,7 @@ export class HammerBro extends Enemy {
 
   constructor(id: number, type: string, x: number, y: number) {
     super(id, type, x, y);
+    this.rng = new Rng((Math.imul(id + 1, 2654435761) ^ x ^ Math.imul(y, 40503)) >>> 0);
   }
 
   decide(_map: TileMap, _player?: Body): Buttons {
@@ -972,7 +975,7 @@ export class HammerBro extends Enemy {
       if (extButtons !== undefined) return extButtons;
     }
     if (this.decisionTimer <= 0) {
-      const action = Math.floor(Math.random() * 5);
+      const action = this.rng.int(5);
 
       switch (action) {
         case 0:

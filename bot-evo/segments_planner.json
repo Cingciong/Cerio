@@ -1,0 +1,187 @@
+{
+ "smb3_world14-1": {
+  "passed": true,
+  "progress": 1,
+  "effort": 1
+ },
+ "smb3_world14-2": {
+  "passed": true,
+  "progress": 1,
+  "effort": 1
+ },
+ "smb3_world21-1": {
+  "passed": true,
+  "progress": 1,
+  "effort": 1
+ },
+ "smb3_world21-2": {
+  "passed": false,
+  "progress": 0.391304347826087,
+  "effort": 1
+ },
+ "smb3_world21-3": {
+  "passed": false,
+  "progress": 0.375,
+  "effort": 1
+ },
+ "smb3_world23-1": {
+  "passed": true,
+  "progress": 1,
+  "effort": 1
+ },
+ "smb3_world23-2": {
+  "passed": true,
+  "progress": 1,
+  "effort": 1
+ },
+ "smb3_world23-3": {
+  "passed": true,
+  "progress": 1,
+  "effort": 1
+ },
+ "smb3_world23-4": {
+  "passed": true,
+  "progress": 1,
+  "effort": 1
+ },
+ "smb3_world25-1": {
+  "passed": true,
+  "progress": 1,
+  "effort": 1
+ },
+ "smb3_world25-2": {
+  "passed": true,
+  "progress": 1,
+  "effort": 1
+ },
+ "smb3_world25-3": {
+  "passed": false,
+  "progress": 0.06,
+  "effort": 1
+ },
+ "world11-1": {
+  "passed": true,
+  "progress": 1,
+  "effort": 1
+ },
+ "world11-2": {
+  "passed": true,
+  "progress": 1,
+  "effort": 1
+ },
+ "world11-3": {
+  "passed": true,
+  "progress": 1,
+  "effort": 1
+ },
+ "world11-4": {
+  "passed": true,
+  "progress": 1,
+  "effort": 1
+ },
+ "world11-5": {
+  "passed": true,
+  "progress": 1,
+  "effort": 1
+ },
+ "world13-1": {
+  "passed": true,
+  "progress": 1,
+  "effort": 2
+ },
+ "world13-2": {
+  "passed": false,
+  "progress": 0.20754716981132076,
+  "effort": 1
+ },
+ "world13-3": {
+  "passed": true,
+  "progress": 1,
+  "effort": 2
+ },
+ "world13-4": {
+  "passed": true,
+  "progress": 1,
+  "effort": 1
+ },
+ "world21-1": {
+  "passed": true,
+  "progress": 1,
+  "effort": 1
+ },
+ "world21-2": {
+  "passed": true,
+  "progress": 1,
+  "effort": 2
+ },
+ "world21-3": {
+  "passed": true,
+  "progress": 1,
+  "effort": 1
+ },
+ "world31-1": {
+  "passed": true,
+  "progress": 1,
+  "effort": 1
+ },
+ "world31-2": {
+  "passed": true,
+  "progress": 1,
+  "effort": 2
+ },
+ "world32-1": {
+  "passed": true,
+  "progress": 1,
+  "effort": 1
+ },
+ "world32-2": {
+  "passed": true,
+  "progress": 1,
+  "effort": 1
+ },
+ "world32-3": {
+  "passed": true,
+  "progress": 1,
+  "effort": 1
+ },
+ "world32-4": {
+  "passed": false,
+  "progress": 0.05454545454545454,
+  "effort": 1
+ },
+ "world32-5": {
+  "passed": true,
+  "progress": 1,
+  "effort": 1
+ },
+ "world33-1": {
+  "passed": true,
+  "progress": 1,
+  "effort": 1
+ },
+ "world33-2": {
+  "passed": true,
+  "progress": 1,
+  "effort": 2
+ },
+ "world33-3": {
+  "passed": true,
+  "progress": 1,
+  "effort": 1
+ },
+ "world33-4": {
+  "passed": true,
+  "progress": 1,
+  "effort": 1
+ },
+ "world33-5": {
+  "passed": true,
+  "progress": 1,
+  "effort": 2
+ },
+ "world63-1": {
+  "passed": false,
+  "progress": 0.7319467905405406,
+  "effort": 1
+ }
+}

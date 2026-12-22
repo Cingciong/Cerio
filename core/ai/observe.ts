@@ -3,16 +3,18 @@
 //   tiles   u8  h*w    tile ids around the player (row-major)
 //   ents    u8  h*w    entity ids (enemy / item / projectile), 0 = empty
 //   etype   u8  maxEnemies
-//   scalars f32 scalars
+//   scalars f32 scalars: 15 body state, then 9 memory (6 buttons of the previous decision, progress, tiles left / 100, time),
+//   then 13 terrain (12 columns ahead: height of the ground relative to the feet, pit or lava = 1; stalled decisions / limit)
 //   enemies f32 maxEnemies*5   dx, dy, vx, vy, stompable
 
 import { ENEMIES, ITEMS } from "../config/config.ts";
 import { SUB, TILE, TILE_SUB } from "../config/constants.ts";
+import { Button } from "../config/buttons.ts";
 import type { PowerState } from "../entities/player.ts";
 import type { GameState } from "../sim/state.ts";
-import { tileAt, toTile } from "../world/tiles.ts";
+import { isDeadly, isSolid, tileAt, toTile } from "../world/tiles.ts";
 
-export const OBS = { w: 32, h: 15, behind: 8, maxEnemies: 16, scalars: 15, enemyFloats: 5, slots: 64 } as const;
+export const OBS = { w: 32, h: 15, behind: 8, maxEnemies: 16, scalars: 37, enemyFloats: 5, slots: 64 } as const;
 
 const CELLS = OBS.w * OBS.h;
 const SCALARS_AT = CELLS * 2 + OBS.maxEnemies;
@@ -28,7 +30,8 @@ for (const name of [...Object.keys(ENEMIES), ...Object.keys(ITEMS), "fireball", 
 }
 if (Object.keys(ENTITY_IDS).length >= OBS.slots) throw new Error("too many entity types for the embedding table");
 
-export function writeObservation(buf: Buffer, off: number, state: GameState): void {
+/** `previous` = buttons held during the last decision (the network has no memory of its own). */
+export function writeObservation(buf: Buffer, off: number, state: GameState, previous = 0, stalled = 0): void {
   buf.fill(0, off, off + OBS_BYTES);
   const { player, map } = state;
   const cx = player.x + (player.w * SUB) / 2;
@@ -75,6 +78,24 @@ export function writeObservation(buf: Buffer, off: number, state: GameState): vo
   if (power >= 0) buf.writeFloatLE(1, s + 20 + power * 4);
   buf.writeFloatLE(Math.min(1, player.invulnerableTimer / 600), s + 52);
   buf.writeFloatLE(state.area === "overworld" ? 0 : 1, s + 56);
+  (["left", "right", "jump", "run", "down", "attack"] as const).forEach((name, k) => buf.writeFloatLE((previous & Button[name]) !== 0 ? 1 : 0, s + 60 + k * 4));
+  if (state.area === "overworld") {
+    const width = state.maps.overworld.width;
+    buf.writeFloatLE(Math.min(1, Math.max(0, toTile(cx) / width)), s + 84);
+    buf.writeFloatLE(Math.max(0, width - toTile(cx)) / 100, s + 88);
+  }
+  buf.writeFloatLE(Math.min(1, state.frame / 7200), s + 92);
+  const ground = toTile(player.bottom - 1) + 1; // the row under the feet
+  for (let dx = 0; dx < 12; dx++) {
+    const tx = toTile(cx) + dx;
+    let row: number = OBS.h; // no floor = pit
+    for (let ty = Math.max(0, ground - 4); ty < OBS.h; ty++) {
+      if (isSolid(map, tx, ty)) { row = ty; break; }
+      if (isDeadly(map, tx, ty)) break;
+    }
+    buf.writeFloatLE(Math.max(-1, Math.min(1, (row - ground) / 8)), s + 96 + dx * 4);
+  }
+  buf.writeFloatLE(Math.min(1, stalled), s + 144);
 }
 
 /** Width of the overworld in px. */

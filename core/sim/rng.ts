@@ -1,3 +1,4 @@
+// Seeded random number generator.
 export class Rng{
     private s: number;
 

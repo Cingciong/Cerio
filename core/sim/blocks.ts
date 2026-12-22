@@ -1,3 +1,4 @@
+// Block bumps and brick debris.
 import { BLOCKS, TILES, type TileName } from "../config/config.ts";
 import { SUB, TILE_SUB } from "../config/constants.ts";
 import { isSolid, setTile, Tile, tileAt, toTile } from "../world/tiles.ts";

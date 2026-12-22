@@ -1,3 +1,4 @@
+// Segment joints: which segments can follow each other.
 
 import { TILES } from "../config/config.ts";
 

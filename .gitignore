@@ -66,3 +66,10 @@ levels/generated/
 
 # bot-evo: machine specific python path
 bot-evo/local.json
+
+# Generated results and videos
+bot-evo/final/
+bot-evo/human_runs.csv
+bot-evo/human_best.csv
+server/progress_heatmap.png
+*.mp4

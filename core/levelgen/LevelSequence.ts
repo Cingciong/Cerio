@@ -1,3 +1,4 @@
+// Sequence of generated levels from one base seed.
 import type { GenOptions, LevelGenerator } from "./LevelGenerator.ts";
 import type { GeneratedLevel } from "./types.ts";
 

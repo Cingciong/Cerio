@@ -1,3 +1,4 @@
+// Joins segments into one level map.
 import { joint, type Joint } from "./segment.ts";
 import type { AreaFile, LevelFile } from "../world/level.ts";
 import type { Segment } from "./types.ts";

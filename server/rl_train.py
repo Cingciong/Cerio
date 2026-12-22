@@ -1,3 +1,4 @@
+# PPO training of the player on generated levels.
 import sys
 import random
 from pathlib import Path

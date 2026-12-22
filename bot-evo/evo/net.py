@@ -1,3 +1,4 @@
+# Evolved policy network: flat genome to weights, batched forward pass.
 from __future__ import annotations
 
 import torch
@@ -50,23 +51,28 @@ def linear(x: torch.Tensor, weight: torch.Tensor, bias: torch.Tensor) -> torch.T
     return torch.einsum("pi,pio->po", x, weight) + bias
 
 
-@torch.no_grad()
-def forward(pop: torch.Tensor, obs: Obs, trace: bool = False, arch: Arch = DEFAULT_ARCH):
+def forward_grad(pop: torch.Tensor, obs: Obs, trace: bool = False, arch: Arch = DEFAULT_ARCH):
     w = unpack(pop, arch)
     genome = torch.arange(pop.shape[0], device=pop.device)[:, None, None]
 
-    tiles = w["te"][genome, obs.tiles]  # 15x32 ids -> [P, 15, 32, tile_emb]
-    ents = w["ee"][genome, obs.ents]  # 15x32 ids -> [P, 15, 32, ent_emb]
+    ids = (lambda t: t if arch.slots >= L.SLOTS else t.clamp(max=arch.slots - 1))  # older, smaller tables: newer types share the last row
+    tiles = w["te"][genome, ids(obs.tiles)]  # 15x32 ids -> [P, 15, 32, tile_emb]
+    ents = w["ee"][genome, ids(obs.ents)]  # 15x32 ids -> [P, 15, 32, ent_emb]
     view = torch.cat([tiles, ents], dim=-1).permute(0, 3, 1, 2)  # [P, tile_emb + ent_emb, 15, 32]
 
-    a1 = conv(view, w["c1"], w["b1"])  # [P, tile_emb + ent_emb, 15, 32] -> [P, conv1, 8, 16]
-    a2 = conv(a1, w["c2"], w["b2"])  # [P, conv1, 8, 16] -> [P, conv2, 4, 8]
+    maps, a = [], view
+    for i in range(1, len(arch.convs) + 1):
+        a = conv(a, w[f"c{i}"], w[f"b{i}"])  # [P, previous, H, W] -> [P, conv_i, H/2, W/2]  (15x32 -> 8x16 -> 4x8 -> 2x4 -> 1x2)
+        maps.append(a)
 
-    enemy_type = w["ee"][genome[:, :, 0], obs.etype]  # 16 enemies -> [P, 16, ent_emb]
+    enemy_type = w["ee"][genome[:, :, 0], ids(obs.etype)]  # 16 enemies -> [P, 16, ent_emb]
     enemy = torch.relu(torch.einsum("pme,pef->pmf", torch.cat([obs.en, enemy_type], -1), w["we"]) + w["be"][:, None, :])  # [P, 16, 5 + ent_emb] -> [P, 16, enemy_hidden]
     enemies = (enemy * (obs.etype > 0).unsqueeze(-1)).amax(1)  # [P, 16, enemy_hidden] -> [P, enemy_hidden]
 
-    x = torch.cat([a2.flatten(1), enemies, obs.sc], 1)  # [P, conv2*32 + enemy_hidden + 15]
+    scalars = obs.sc[:, :arch.n_scalars]  # [P, 37] -> [P, 15, 24 or 37]
+    x = torch.cat([a.flatten(1), enemies, scalars], 1)  # [P, flat + enemy_hidden + n_scalars]
+    if arch.norm:  # every genome sees inputs of the same scale: mutations change behaviour more evenly
+        x = (x - x.mean(1, keepdim=True)) / (x.std(1, keepdim=True) + 1e-5)
     hidden = []
     for i in range(1, len(arch.hidden) + 1):
         x = torch.relu(linear(x, w[f"w{i}"], w[f"d{i}"]))  # [P, previous] -> [P, dense_i]
@@ -74,7 +80,10 @@ def forward(pop: torch.Tensor, obs: Obs, trace: bool = False, arch: Arch = DEFAU
     out = linear(x, w["wo"], w["do"])  # [P, last dense] -> [P, 6]
     if not trace:
         return out
-    return out, {"conv1": a1, "conv2": a2, "enemies": enemies, "dense1": hidden[0], "dense2": hidden[1], "out": out}
+    return out, {"conv1": maps[0], "conv2": maps[1], "enemies": enemies, "dense1": hidden[0], "dense2": hidden[1], "out": out}
+
+
+forward = torch.no_grad()(forward_grad)  # evolution never needs gradients; bc.py does
 
 
 _BITS = None

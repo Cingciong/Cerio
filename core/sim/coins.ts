@@ -1,3 +1,4 @@
+// Coin collection from tiles and blocks.
 import {TILES} from "../config/config.ts"
 import type { GameState } from "./state.ts"
 import {Tile, toTile} from "../world/tiles.ts"

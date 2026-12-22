@@ -24,6 +24,11 @@ def coerce(default, raw):
     return str(raw)
 
 
+# Network of models saved before a setting existed: what is missing in their config.json is not today's default.
+LEGACY_NETWORK = {"tileEmb": 4, "entEmb": 3, "enemyHidden": 8, "conv1": 8, "conv2": 8, "dense1": 32, "dense2": 16,
+                  "dense3": 0, "dense4": 0, "conv3": 0, "conv4": 0, "memory": 0, "norm": 0, "slots": 32}
+
+
 def defaults() -> dict:
     return {g: {k: v["value"] for k, v in DEFAULTS[g].items()} for g in GROUPS}
 
@@ -33,6 +38,9 @@ def load(run_dir: Path) -> dict:
     path = run_dir / "config.json"
     if path.exists():
         saved = json.loads(path.read_text(encoding="utf8"))
+        for k, v in LEGACY_NETWORK.items():
+            if k in cfg["network"] and k not in saved.get("network", {}):
+                cfg["network"][k] = v
         for g in GROUPS:
             for k, v in saved.get(g, {}).items():
                 if k in cfg[g]:

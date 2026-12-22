@@ -158,10 +158,10 @@
   "safeRadiusPx": 28
 },
 "score": {
-    "coin": 100,
-    "brickBreak": 50,
-    "questionBlock": 50,
-    "powerupCollect": 1000,
+    "coin": 10,
+    "brickBreak": 20,
+    "questionBlock": 100,
+    "powerupCollect": 250,
     "powerupLost": -200,
     "enterCave": 500,
     "levelProgressTotal": 1000,

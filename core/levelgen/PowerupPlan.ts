@@ -1,3 +1,4 @@
+// Which power-ups go into question blocks.
 import { RULES, TILES } from "../config/config.ts";
 import { isSlotItem, type SlotItem } from "../entities/powerup.ts";
 import type { Rng } from "../sim/rng.ts";

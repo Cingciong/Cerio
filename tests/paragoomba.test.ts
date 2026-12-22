@@ -1,3 +1,4 @@
+// Para-Goomba behaviour tests.
 import { expect, test } from "vitest";
 import {
   createEnemy,

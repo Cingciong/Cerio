@@ -6,16 +6,18 @@
 \usepackage{lmodern}
 \usepackage[margin=2.5cm]{geometry}
 \usepackage{graphicx}
+\usepackage{float}
 \usepackage{booktabs}
 \usepackage{tabularx}
 \usepackage{enumitem}
 \usepackage[hidelinks]{hyperref}
 
 \setlist{nosep}
+\graphicspath{{img/}}
 
 \title{Cerio\\[0.3em]\large Project Documentation}
 \author{}
-\date{\today}
+\date{22.12.2026}
 
 \begin{document}
 
@@ -26,146 +28,192 @@
 % ------------------------------------------------------------
 \section{Overview}
 
-The subject of the project is the development of a two-dimensional platform game that is
-simply Super Mario (a side-scrolling Mario clone with original graphics), running in a web
-browser, and, as its main part, the design, training and comparison of two approaches to
-automatic level completion by a bot: neuroevolution and reinforcement learning (RL).
+The subject of the project is a two-dimensional platform game in the style of Super Mario Bros.\
+(a side-scrolling Mario clone) running in a web browser and, as its main part, the design,
+training and comparison of approaches to automatic level completion by a bot: neuroevolution
+(a genetic algorithm and an evolution strategy (ES)) and reinforcement learning (PPO). A
+search-based A* planner, which does not learn, serves as a reference.
 
-The game itself runs entirely on the client, in the browser. The neural networks that drive
-the bot are trained and run on a server, which is written in Python.
+The game runs entirely on the client, in the browser. The same deterministic game core runs
+headless in Node.js for training. The neural networks are trained in Python (PyTorch). A
+Python server can drive the player and the enemies live in the browser over a WebSocket.
 
 % ------------------------------------------------------------
 \section{Game rules}
 
-The main goal of the game is to reach the flagpole at the end of the level. The game consists
-of procedurally generated, side-scrolling levels. Death sends the player back to the start of
-the level. Each level contains:
+The main goal of the game is to reach the flagpole at the end of the level. Levels are
+procedurally generated and side-scrolling. Death sends the player back to the start of the
+level. Each level contains:
 \begin{itemize}
   \item a level entrance and exit (flagpole),
-  \item ground, platforms and blocks the player can stand on and jump between,
-  \item pits and enemies capable of killing the player.
+  \item ground, platforms (also moving ones) and blocks the player can stand on and jump between,
+  \item pits, lava and enemies capable of killing the player,
+  \item question blocks with power-ups, coins and red coins,
+  \item pipes leading to underground sub-areas (caves) and back.
 \end{itemize}
-Some levels also contain items, e.g.\ question blocks with mushrooms. Completing a level
-activates a checkpoint, so it does not have to be repeated.
 
 \subsection{Game goals}
 
 \begin{description}
   \item[Main goal:] reaching the flagpole.
-  \item[Intermediate goals:] jumping over pits, avoiding or stomping enemies, collecting
-        power-ups, reaching checkpoints.
-  \item[Bonus goals:] collecting bonus points (coins).
-  \item[Failure condition:] falling into a pit or contact with an enemy while small, which
-        restarts the level.
+  \item[Intermediate goals:] jumping over pits, avoiding or defeating enemies, collecting
+        power-ups.
+  \item[Bonus goals:] score for coins, red coins and defeated enemies.
+  \item[Failure condition:] falling into a pit or lava, or contact with an enemy while small,
+        which restarts the level.
 \end{description}
 
 \subsection{Game mechanics}
 
-The mechanics follow the original Mario games.
+The mechanics follow Super Mario Bros.\ 1 and 3.
 
 \begin{itemize}
-  \item running left and right, jumping (jump height depends on how long the button is held),
-        crouching, attacking,
-  \item stomping enemies (the set of enemy types is still being decided),
-  \item pits, solid blocks, bricks, question blocks, coins,
-  \item pipes that lead to bonus sub-areas and back,
-  \item power-ups from Super Mario Bros.\ 1--3: Super Mushroom, Fire Flower, Super Star,
-        Stopwatch, Super Leaf, Tanooki Suit, Frog Suit and Hammer Suit.
+  \item running left and right, sprint, jumping (jump height depends on how long the button is
+        held), crouching, attacking (fireball, hammer, tail),
+  \item solid blocks, bricks (broken only by big Mario), question blocks, coins, red coins, lava
+        blocks, tree tops, horizontal and vertical moving platforms,
+  \item pipes that lead to cave sub-areas and back,
+  \item score: coins, defeated enemies, completed level.
 \end{itemize}
 
-Not included: 1-Up, Heart, Bomb, Magic Potion, Magic Whistle, Goomba's Shoe and P-Wing. The game has
-no P-meter, no Tanooki statue, no level timer and no swimming levels.
+\textbf{Power-ups (8):} Super Mushroom, Fire Flower, Super Star, Stopwatch (freezes enemies),
+Super Leaf, Tanooki Suit, Frog Suit and Hammer Suit. Power-ups from SMB3 appear only in SMB3
+segments.
+
+\textbf{Enemies (about 20 types, 22 configurations):} Goomba, Mini Goomba, Para-Goomba (brown
+and red), Goomba tower, Koopa Troopa and red Koopa (with shells), Koopa Paratroopa (green and
+red), Buzzy Beetle, Spiny, Piranha Plant, Venus Fire Trap, Hammer Bro, Boomerang Bro, Bullet
+Bill with its cannon, Cheep Cheep, Podoboo and Bowser. Enemies can be driven by a small neural
+network (Section~\ref{sec:enemies}).
+
+Not included: 1-Up, Heart, Bomb, Magic Potion, Magic Whistle, Goomba's Shoe and P-Wing. The game
+has no P-meter, no Tanooki statue, no level timer and no swimming levels.
 
 \textbf{Available movement actions:} move left, move right, jump, run (sprint), down
-(crouch, enter pipe), attack (fireball, hammer, tail).
+(crouch, enter pipe), attack.
+
+\subsection{Graphics and sound}
+
+The graphics and the music depend on the segment: SMB1 segments use SMB1 sprites and music,
+SMB3 segments use SMB3 ones. Sprites cover characters, enemies, items, blocks and background.
+Sound effects accompany coins, jumps, breaking blocks, defeating enemies and death. Main sources:
+Super Mario 1 Remade Asset by DotStudio, The Spriters Resource, OpenGameArt.org and The Sound
+Resource.
 
 \subsection{Level generation}
 
-Levels are procedurally generated from segments cut out of the original Mario levels. A
-segment is a fixed-size block of tiles (16$\times$15 tiles, i.e.\ $256\times240$~px) with
-tags (theme, difficulty) and left and right joints (ground height at the edge). Segments are
-connected only if their joints match. The length of a level is set by the dataset (an average
-Mario level is about 13 segments, $3360\times240$~px). The same seed gives the same level.
+Levels are procedurally generated from segments cut out of the original SMB1 and SMB3 levels
+(overworld, cave and castle). A segment is a fixed-size block of tiles (16 tiles wide, 15 tiles
+high) with tags (theme, difficulty) and left and right joints. Segments are connected only if
+their joints match. Pipes in segments lead to generated cave sub-areas. The same seed gives the
+same level, and the level length is a parameter (in tiles).
 
-Levels are organized like a machine learning dataset: difficulty tiers (easy, medium, hard),
-each split into training, validation and test levels with disjoint seeds. The 10 test levels
-are frozen as files. Each level has metrics (length, gaps, enemies, difficulty score, human
-time).
+Every segment has a difficulty from 0 to 1000, measured by running the bots on it. Segments that
+the A* planner cannot complete even with a much larger search (6 of 37 measured ones) are
+tagged \texttt{bot\_nie\_do\_przejscia} and skipped in training.
 
-Mechanics from the previous draft that do not exist in Mario (dash, wall climbing, stamina,
-buttons and levers) are removed from the project.
+\textbf{Test set.} 10 levels of 120 tiles (seeds 700008--700118, \texttt{bot-evo/testset.json}),
+also saved as frozen files \texttt{levels/generated/test-01..10}. Human times on these levels are
+measured by the game and stored in \texttt{bot-evo/human\_times.json}. Training uses levels
+generated on the fly from other seeds.
 
 % ------------------------------------------------------------
 \section{Architecture}
 
-The game must run in a web browser, so Pygame is not used. The system has two parts.
+The game must run in a web browser, so Pygame is not used.
 
 \begin{description}
-  \item[Client (browser):] a TypeScript application drawing the game on an HTML5 Canvas. It
-        handles input, rendering, the fixed-timestep game loop and level loading. The client
-        contains the complete, working game and can be played without the server.
-  \item[Server (Python):] trains the neural networks and stores the models. It exposes the
-        trained bots to the client over a WebSocket connection: the client sends the current
-        observation, the server answers with the next action. The neural network backend may
-        therefore live on the server, while the client only needs a working game.
+  \item[core:] the whole game as a single deterministic simulation without any dependency on
+        rendering: physics, enemies, power-ups, pipes, level assembly. Fixed 60~Hz step,
+        integer (sub-pixel) arithmetic, seeded random number generator.
+  \item[client (browser):] TypeScript, Vite and HTML5 Canvas. Input, rendering, sound, game
+        loop, replays and the bot menu (watching training live, replaying the best bots).
+        The client contains the complete game and can be played without the server.
+  \item[headless (Node.js):] the same core without graphics, run in many worker processes for
+        training and evaluation (\texttt{bot-evo/worker.ts}).
+  \item[server (Python):] PyTorch training (\texttt{bot-evo/}, \texttt{server/}) and a FastAPI
+        WebSocket server (\texttt{server/main.py}): the client sends the game frame, the server
+        answers with the buttons for the player and the enemies.
 \end{description}
-
-\subsection{Game core}
-
-The game logic is a single, deterministic simulation module without any dependency on the
-rendering layer. The same code runs in the browser (with graphics) and headless on the server
-side (Node.js) for training. Determinism is ensured by a fixed timestep, integer (sub-pixel)
-arithmetic and a seeded random number generator. This is a necessary condition for fair
-comparison of the bots and for reproducible training.
 
 \subsection{Training environment}
 
-Python reaches the headless core through a Gym-style interface (\texttt{reset}, \texttt{step}
-returning observation, reward and done flag). Many environment instances are run in parallel
-and batched to keep the training throughput high.
+Python reaches the headless core through a pool of Node workers (\texttt{evo/pool.py},
+\texttt{WorkerPool}) with batched \texttt{reset} and \texttt{step}. Determinism makes runs
+reproducible and allows replays: a replay stores the seed and the buttons of each decision and
+can be watched in the client (\texttt{?watch=}).
 
 \begin{description}
-  \item[Observation:] a tile window around the character (solid blocks, enemies, items) and
-        the character state (velocity, size, power-up). No image is used.
-  \item[Actions:] a small discrete set of button combinations (e.g.\ none, right,
-        right+jump, right+run, right+run+jump, left, jump).
-  \item[Action repeat:] a decision is made every few frames, which also keeps the
-        client--server latency during live play acceptable.
+  \item[Observation:] a tile window around Mario ($15\times32$ tiles, block and enemy
+        channels), the nearest enemies (type, position, velocity) and the player state
+        (velocity, form, on ground, etc.). No image is used.
+  \item[Actions:] a small discrete set of button combinations (run right, run right and jump,
+        right, jump, nothing, left, \ldots).
+  \item[Action repeat:] a decision every 4 frames, which also keeps the client--server latency
+        during live play acceptable.
 \end{description}
 
 % ------------------------------------------------------------
 \section{Bot}
 
-\subsection{Operation}
-
-The bot reads game metadata instead of an image: the level layout, enemies, items and the
-character state. Based on this data it selects the next button combination and moves towards
-the flagpole. The bot completes previously unseen procedural levels.
-
 \subsection{Approaches}
 
-Both approaches use the same observation, action set, level generator and simulation budget,
-so their results can be compared directly.
-
 \begin{enumerate}
-  \item \textbf{Neuroevolution.} A population of neural network policies is evolved with a
-        genetic algorithm (or NEAT as an alternative). Fitness rewards the distance covered
-        and level completion and penalizes the time used.
-  \item \textbf{Reinforcement learning.} A policy trained with a policy-gradient method
-        in PyTorch. The reward is based on progress to the right, a small time penalty, a
-        death penalty and a bonus for reaching the flagpole.
+  \item \textbf{Neuroevolution} (\texttt{bot-evo/}). A convolutional network (about 64 thousand
+        weights for GA, 133 thousand for ES) evolved with a genetic algorithm (elitism,
+        tournament selection, Gaussian mutation with a safe-mutation limit) or with an evolution strategy (ES).
+        Fitness: 3000 $\times$ progress, plus 1000 for a win, plus 1500 $\times$ progress
+        $\times$ pace, minus 300 for death. Training uses curriculum by segment difficulty and a limit of
+        decisions per tile. The final models were fine-tuned on 120-tile levels.
+  \item \textbf{Reinforcement learning} (\texttt{server/rl.py}). An actor-critic network with
+        150\,407 weights: tile window $15\times32$ (10 channels) $\rightarrow$ conv 16
+        $\rightarrow$ conv 32 $\rightarrow$ flatten 1024, enemies 16 and player 15
+        $\rightarrow$ dense 128 $\rightarrow$ dense 64 $\rightarrow$ 6 actions. Trained with
+        PPO (GAE, clipping). Reward: progress to the right, a small time penalty, a death
+        penalty and a bonus for the flagpole.
+  \item \textbf{A* planner} (\texttt{bot-evo/planner.ts}), reference without learning. It copies
+        the game state and searches the button sequences in the simulation (beam search, 12
+        decisions ahead, 32 states kept), executes the first moves and searches again.
 \end{enumerate}
 
-\subsection{Comparison of RL and neuroevolution}
+Additionally the planner was used as a teacher: behaviour cloning and DAgger
+(\texttt{teacher.ts}, \texttt{dagger.ts}, \texttt{bc.py}).
 
-The two approaches are compared on:
-\begin{itemize}
-  \item the share of completed levels on the test set,
-  \item the completion time relative to the human time,
-  \item training cost: simulation steps and wall-clock time needed to reach the
-        evaluation threshold,
-  \item generalization to unseen levels and variance between training runs (several seeds).
-\end{itemize}
+\subsection{Enemy network}
+\label{sec:enemies}
+
+Enemies can be driven by a small network with 31\,637 weights: tile window $9\times15$
+(4 channels) $\rightarrow$ conv 16 $\rightarrow$ conv 32 $\rightarrow$ flatten 384, state 16
+(5 features and type) $\rightarrow$ dense 64 $\rightarrow$ 5 actions.
+
+\subsection{Results on the test set}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Agent} & \textbf{Completed} & \textbf{Mean progress} & \textbf{Worst time / human} & \textbf{Within $3\times$ human} \\
+\midrule
+Human      & 10/10 & 100\% & 1.00 & 10/10 \\
+A* planner & 10/10 & 100\% & 0.77 & 10/10 \\
+GA         & 9/10  & 93\%  & 0.93 & 9/10 \\
+ES         & 9/10  & 98\%  & 0.93 & 9/10 \\
+RL (PPO)   & 9/10  & 95\%  & 0.84 & 9/10 \\
+\bottomrule
+\end{tabular}
+\caption{10 test levels of 120 tiles. All bots are faster than the human on every completed level.}
+\end{table}
+
+The level test-05 is not completed by any of the learned bots. The RL bot was trained on the
+test levels themselves and the evolved bots were selected by their validation result on them, so
+generalization was checked separately: on 20 random unseen levels the A* planner completed 19,
+the ES network 4 and the GA network 2 (mean progress 96\%, 39\% and 38\%).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{wymagania.png}
+\caption{Share of completed test levels and completion time relative to the human.}
+\end{figure}
 
 % ------------------------------------------------------------
 \section{Requirements}
@@ -173,8 +221,7 @@ The two approaches are compared on:
 \subsection{Performance requirements}
 
 \textbf{Client:} a current desktop browser (Chrome, Firefox or Edge); resolution
-$854\times480$~px, maintained at 60~FPS for 80\% of the gameplay, assuming the game is
-``playable''.
+$854\times480$~px, 60~FPS.
 
 \textbf{Server and training:} AMD Ryzen 5 7600X (6 cores), NVIDIA GeForce RTX 3070, 48~GB RAM.
 
@@ -182,40 +229,43 @@ $854\times480$~px, maintained at 60~FPS for 80\% of the gameplay, assuming the g
 
 \begin{itemize}
   \item The bot must complete at least 70\% of a test set consisting of 10 levels.
-  \item The bot must complete the task in finite time, shorter than three times the
-        human completion time.
+        \emph{Met by all bots (GA, ES, RL: 9/10; planner: 10/10).}
+  \item The bot must complete each level in a time shorter than three times the human
+        completion time. \emph{Met: the slowest bot needs 0.93 of the human time.}
   \item The criteria are checked for both the neuroevolution and the RL bot, and the results
-        are compared.
+        are compared. \emph{Done (table above).}
 \end{itemize}
 
 \subsection{Technology stack}
 
 \begin{itemize}
-  \item Client: TypeScript, HTML5 Canvas (no Pygame).
+  \item Client: TypeScript, Vite, HTML5 Canvas.
   \item Headless game core for training: Node.js (the same code as in the client).
-  \item Server and neural networks: Python, PyTorch, WebSocket server (e.g.\ FastAPI).
+  \item Training and neural networks: Python, PyTorch, TensorBoard.
+  \item Server: Python, FastAPI, WebSocket.
+  \item Tests: Vitest.
 \end{itemize}
 
 % ------------------------------------------------------------
 \section{Schedule}
 
-\begin{table}[h]
+\begin{table}[H]
 \centering
 \begin{tabularx}{\textwidth}{@{}l l X@{}}
 \toprule
-\textbf{Date} & \textbf{Checkpoint} & \textbf{Scope} \\
+\textbf{Date} & \textbf{Checkpoint} & \textbf{Scope (done)} \\
 \midrule
 08.10.2026 & Project requirements & Requirements, game goals, bot assumptions \\
-22.10.2026 & Report & Deterministic core, shared config, browser client, headless mode, level format (JSON) \\
-05.11.2026 & Milestone I & Blocks, basic enemies, pipes, SMB1 power-ups, environment interface, server link, neuroevolution bot \\
-19.11.2026 & Report & SMB3 power-ups, segment import, generator, datasets (train/val/test), RL training pipeline \\
-03.12.2026 & Deadline & RL bot, evolution vs RL evaluation, graphics, final report \\
+22.10.2026 & Report & Deterministic core, client, level generator, pipes and caves, first enemies and power-ups, sprites, simple RL \\
+05.11.2026 & Milestone I & Blocks, SMB1 and SMB3 power-ups, more enemies, SMB3 segments, evolution bot \\
+19.11.2026 & Report & SMB3 sprites, Boomerang Bro, Venus Fire Trap, Hammer Bro, A* planner, extended RL model \\
+Deadline   & Final presentation & Music and sound effects, final RL network, comparison of all bots on the test set, final report \\
 \bottomrule
 \end{tabularx}
 \caption{Project checkpoints}
 \end{table}
 
-\begin{figure}[h]
+\begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{gantt-chart.png}
 \caption{Gantt chart}

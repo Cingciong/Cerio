@@ -1,3 +1,4 @@
+// Red coin rings.
 import {CONFIG} from "../config/config.ts";
 import { TILE_SUB } from "../config/constants.ts";
 import type { GameState } from "./state.ts";

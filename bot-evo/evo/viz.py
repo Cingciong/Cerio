@@ -41,21 +41,21 @@ def weights_figure(best: torch.Tensor, prev: torch.Tensor | None, gen: int, scor
     p = _parts(best, arch)
     fig = plt.figure(figsize=(17, 11), constrained_layout=True)
     gs = fig.add_gridspec(3, 4)
-    tile_labels = [L.TILE_NAMES.get(i, "") for i in range(L.SLOTS)]
-    ent_labels = [L.ENTITY_NAMES.get(i, "") if i else "none" for i in range(L.SLOTS)]
+    tile_labels = [L.TILE_NAMES.get(i, "") for i in range(arch.slots)]
+    ent_labels = [L.ENTITY_NAMES.get(i, "") if i else "none" for i in range(arch.slots)]
     a = arch
     _heat(fig.add_subplot(gs[0, 0]), p["te"], "tile embedding", [f"d{i}" for i in range(a.tile_emb)], tile_labels)
     _heat(fig.add_subplot(gs[0, 1]), p["ee"], "entity embedding", [f"d{i}" for i in range(a.ent_emb)], ent_labels)
     _heat(fig.add_subplot(gs[0, 2]), _tiled(p["c1"]), f"conv1 filters (rows) x input channel (t0-{a.tile_emb - 1}, e0-{a.ent_emb - 1})")
     _heat(fig.add_subplot(gs[0, 3]), _tiled(p["c2"]), "conv2 filters x conv1 channel")
     ax = fig.add_subplot(gs[1, 0:2])
-    _heat(ax, p["w1"].T, f"dense1: {a.dense1} neurons x [conv {a.flat} | enemies {a.enemy_hidden} | scalars {L.N_SCALARS}]")
+    _heat(ax, p["w1"].T, f"dense1: {a.dense1} neurons x [conv {a.flat} | enemies {a.enemy_hidden} | scalars {a.n_scalars}]")
     ax.axvline(a.flat - 0.5, color="k", lw=0.6)
     ax.axvline(a.flat + a.enemy_hidden - 0.5, color="k", lw=0.6)
     _heat(fig.add_subplot(gs[1, 2]), p["w2"].T, f"dense2 ({a.dense2} x {a.dense1})")
     _heat(fig.add_subplot(gs[1, 3]), p["wo"], f"output ({a.dense2} x buttons)", L.BUTTONS)
     _heat(fig.add_subplot(gs[2, 0]), p["we"], f"enemy encoder ({p['we'].shape[0]} x {a.enemy_hidden})")
-    _heat(fig.add_subplot(gs[2, 1]), p["w1"][a.flat + a.enemy_hidden:].T, "scalars -> dense1", L.SCALAR_NAMES)
+    _heat(fig.add_subplot(gs[2, 1]), p["w1"][a.flat + a.enemy_hidden:].T, "scalars -> dense1", L.SCALAR_NAMES[:a.n_scalars])
 
     ax = fig.add_subplot(gs[2, 2])
     names = [n for n, _ in a.spec if not n.startswith(("b", "d"))]

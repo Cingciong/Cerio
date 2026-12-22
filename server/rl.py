@@ -1,3 +1,4 @@
+# RL models: PPO actor-critic for the player, Q-network for enemies.
 import os
 import random
 from collections import deque

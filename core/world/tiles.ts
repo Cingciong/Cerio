@@ -1,3 +1,4 @@
+// Tile ids and tile properties.
 
 import { TILE_SUB } from "../config/constants.ts";
 import { TILES, type TileName } from "../config/config.ts";

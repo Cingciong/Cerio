@@ -1,3 +1,4 @@
+// Moving platforms (horizontal and vertical lifts).
 import { Body } from "./body.ts";
 import { SUB } from "../config/constants.ts";
 

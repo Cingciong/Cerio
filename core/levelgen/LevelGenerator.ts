@@ -1,3 +1,4 @@
+// Builds a level from segments for a given seed.
 import { Rng } from "../sim/rng.ts";
 import type { AreaFile, SegmentSpan } from "../world/level.ts";
 import { findLips, type PipeLink } from "../world/pipes.ts";

@@ -1,3 +1,4 @@
+// Power-up spot finder tests.
 import { expect, test } from "vitest";
 import { findSlotSpot, type Segment } from "../core/index.ts";
 

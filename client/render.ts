@@ -1,3 +1,4 @@
+// Canvas renderer: tiles, sprites, enemies, items and HUD.
 
 import { BLOCKS, bumpOffset, SCREEN_H, SCREEN_W, SUB, TILE, Tile, TILES, ENEMIES, type Body, type Enemy, type GameState, type SegmentSpan, BulletBill, BulletBillCannon, BuzzyBeetle, Goomba, HammerBro, KoopaEnemy, MiniGoomba, ParaGoomba, ParaGoombaBrown, ParaGoombaRed, PiranhaPlant, Spiny, VenusFireTrap, type Platform } from "../core/index.ts";
 import { gameAt } from "../core/world/level.ts";

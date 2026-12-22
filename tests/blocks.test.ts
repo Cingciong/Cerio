@@ -1,3 +1,4 @@
+// Block bump tests.
 import { expect, test } from "vitest";
 import { Button, createState, loadLevel, step, SUB, Tile, TILE_SUB, tileAt, type GameState, type LevelFile } from "../core/index.ts";
 

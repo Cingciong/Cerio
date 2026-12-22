@@ -31,13 +31,16 @@ function defaultsOf(): { evolution: Record<string, any>; score: Record<string, a
   return json(join(HERE, "defaults.json"));
 }
 
+/** Network of models saved before a setting existed (same table as LEGACY_NETWORK in evo/config.py). */
+const LEGACY_NETWORK: Record<string, number> = { tileEmb: 4, entEmb: 3, enemyHidden: 8, conv1: 8, conv2: 8, dense1: 32, dense2: 16, dense3: 0, dense4: 0, conv3: 0, conv4: 0, memory: 0, norm: 0, slots: 32 };
+
 function configOf(run: string) {
   const schema = defaultsOf();
   const saved = readJson(join(RUNS, run, "config.json")) as Record<string, Record<string, unknown>>;
   const out: Record<string, Record<string, unknown>> = {};
   for (const g of Object.keys(schema) as (keyof typeof schema)[]) {
     out[g] = {};
-    for (const [k, v] of Object.entries(schema[g])) out[g][k] = saved[g]?.[k] ?? v.value;
+    for (const [k, v] of Object.entries(schema[g])) out[g][k] = saved[g]?.[k] ?? ((g as string) === "network" ? LEGACY_NETWORK[k] : undefined) ?? v.value;
   }
   return out;
 }
@@ -83,6 +86,18 @@ function summary(run: string) {
 function listRuns(): string[] {
   const runs = existsSync(RUNS) ? readdirSync(RUNS).filter((r) => statSync(join(RUNS, r)).isDirectory()) : [];
   return runs.sort((a, b) => statSync(join(RUNS, b)).mtimeMs - statSync(join(RUNS, a)).mtimeMs);
+}
+
+/** Per generation: best genome progress, mean progress of the elite, mean progress of the whole population (missing in old logs). */
+function progressRows(path: string): { gen: number; best: number; top: number; mean: number | null }[] {
+  if (!existsSync(path)) return [];
+  const [head, ...lines] = readFileSync(path, "utf8").trim().split(/\r?\n/);
+  const col = head.split(",");
+  const at = (name: string) => col.indexOf(name);
+  return lines.map((l) => l.split(",")).filter((c) => c.length > at("progress_top")).map((c) => {
+    const mean = at("progress_mean") >= 0 && c[at("progress_mean")] !== undefined && c[at("progress_mean")] !== "" ? Number(c[at("progress_mean")]) : null;
+    return { gen: Number(c[at("gen")]), best: Number(c[at("progress_best")]), top: Number(c[at("progress_top")]), mean };
+  });
 }
 
 function tail(path: string, n = 25): string[] {
@@ -214,6 +229,37 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       writeFileSync(join(GENERATED, `${name}.json`), JSON.stringify(level, null, 2));
       return reply(res, { ok: true, name });
     }
+    if (path === "human-run") { // a completed human run on a saved level (?humantest)
+      if (!validName(b.name) || !Number.isInteger(b.frames) || b.frames <= 0 || !Array.isArray(b.actions)) return reply(res, { error: "zły poziom albo czas" }, 400);
+      const level = readJson(join(GENERATED, `${b.name}.json`), null) as { seed?: number } | null;
+      if (!level) return reply(res, { error: "nie ma takiego poziomu" }, 404);
+      // bot-evo/human_times.json: level -> all times (frames), used by requirements.py
+      const timesFile = join(HERE, "human_times.json");
+      const times = readJson(timesFile) as Record<string, number[]>;
+      (times[b.name] ??= []).push(b.frames);
+      writeFileSync(timesFile, JSON.stringify(times, null, 1));
+      // bot-evo/human_runs.csv: one line per completed run; human_best.csv: best time per level
+      const csv = join(HERE, "human_runs.csv");
+      if (!existsSync(csv)) writeFileSync(csv, "czas_zapisu,poziom,ziarno,klatki,sekundy,monety\n");
+      writeFileSync(csv, `${new Date().toISOString()},${b.name},${level.seed ?? ""},${b.frames},${(b.frames / 60).toFixed(2)},${Number(b.coins) || 0}\n`, { flag: "a" });
+      const best = Object.entries(times).sort(([a], [c]) => a.localeCompare(c)).map(([n, t]) => `${n},${Math.min(...t)},${(Math.min(...t) / 60).toFixed(2)},${t.length}`);
+      writeFileSync(join(HERE, "human_best.csv"), `poziom,klatki,sekundy,przejsc\n${best.join("\n")}\n`);
+      // runs/czlowiek: replays of the runs (buttons of every frame), ?watch=czlowiek = all runs, ?watch=czlowiek&gen=val = best run per level
+      const dir = join(RUNS, "czlowiek");
+      mkdirSync(join(dir, "replays"), { recursive: true });
+      const all = readJson(join(dir, "latest.json"), { run: "czlowiek", gen: 0, score: 0, repeat: 1, levels: [] }) as { gen: number; levels: Record<string, unknown>[] };
+      const length = (readJson(join(HERE, "testset.json")) as { length?: number }).length ?? 0; // seed + length rebuild the test level (analyzeReplay.ts)
+      const run = { seed: level.seed ?? 0, length, type: "normal", segment: `generated/${b.name}`, progress: 1, coins: Number(b.coins) || 0, won: true, frames: b.frames, map: level, actions: b.actions.map((a: unknown) => Number(a) & 255) };
+      all.levels.push(run);
+      all.gen = all.levels.length;
+      writeFileSync(join(dir, "latest.json"), JSON.stringify(all));
+      writeFileSync(join(dir, "replays", `gen_${String(all.gen).padStart(4, "0")}.json`), JSON.stringify({ ...all, levels: [run] }));
+      const bestRuns = new Map<string, { segment: string; frames: number }>();
+      for (const l of all.levels as { segment: string; frames: number }[]) if (!bestRuns.has(l.segment) || l.frames < bestRuns.get(l.segment)!.frames) bestRuns.set(l.segment, l);
+      const bestLevels = [...bestRuns.values()].sort((x, y) => x.segment.localeCompare(y.segment));
+      writeFileSync(join(dir, "best_val_replay.json"), JSON.stringify({ run: "czlowiek", gen: all.gen, score: 0, repeat: 1, levels: bestLevels }));
+      return reply(res, { ok: true });
+    }
     if (!validName(b.run)) return reply(res, { error: "Nazwa: litery, cyfry, - i _ (do 40 znaków)." }, 400);
     if (path === "play") return play(res, b);
     const dir = join(RUNS, b.run);
@@ -250,6 +296,10 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (path.startsWith("log/")) {
     const run = path.slice(4);
     return reply(res, { lines: validName(run) ? tail(join(RUNS, run, "train.log")) : [] });
+  }
+  if (path.startsWith("progress/")) {
+    const run = path.slice(9);
+    return reply(res, { rows: validName(run) ? progressRows(join(RUNS, run, "log.csv")) : [] });
   }
   const parts = path.split("/");
   if (parts.length === 2 && validName(parts[0]) && parts[1] === "config.json") return reply(res, configOf(parts[0]));

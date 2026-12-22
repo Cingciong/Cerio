@@ -1,3 +1,4 @@
+// Client-only visual effects (coin pop-ups).
 import { TILE, type GameEvent } from "../core/index.ts";
 
 export interface CoinPop {

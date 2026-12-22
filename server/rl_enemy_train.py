@@ -1,3 +1,4 @@
+# Online training of the enemy network.
 import torch
 from frame import GameFrame
 from rl import EnemyRLModel

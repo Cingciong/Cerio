@@ -1,3 +1,4 @@
+// Dialog for flagging broken segments while playing.
 import type { GameState } from "../core/index.ts";
 import { releaseKeys } from "./input.ts";
 import { currentSegment } from "./render.ts";

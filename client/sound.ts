@@ -1,3 +1,4 @@
+// Music and sound effects, switched per segment style.
 import { gameAt, SUB, TILE, type GameEvent, type GameState } from "../core/index.ts";
 
 const musicTracks = {

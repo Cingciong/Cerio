@@ -1,3 +1,4 @@
+// Same input gives the same game.
 import { expect, test } from "vitest";
 import { Button, createState, LevelGenerator, loadLevel, step, toFrame } from "../core/index.ts";
 import { loadLibrary } from "../headless/tools/segmentFiles.ts";

@@ -1,3 +1,4 @@
+// Reads segment files from disk.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { SegmentLibrary, type Segment } from "../../core/index.ts";
@@ -13,6 +14,6 @@ const readDir = (dir: string): Segment[] => {
   }
 };
 
-export function loadLibrary(): SegmentLibrary {
-  return new SegmentLibrary(["normal", "castle", "caves"].flatMap(readDir), readDir("enclosure"));
+export function loadLibrary(keep: (s: Segment) => boolean = () => true): SegmentLibrary {
+  return new SegmentLibrary(["normal", "castle", "caves"].flatMap(readDir).filter(keep), readDir("enclosure"));
 }

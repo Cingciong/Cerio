@@ -1,3 +1,4 @@
+// Moving platform tests.
 import { expect, test } from "vitest";
 import { Button, createState, loadLevel, step, SUB, TILE, TILE_SUB, type LevelFile } from "../core/index.ts";
 import { Platform } from "../core/entities/platform.ts";
